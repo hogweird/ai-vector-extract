@@ -10,3 +10,4 @@ name = "aivx"
 path = "src/main.rs"
 
 [dependencies]
+lopdf = "0.36"
