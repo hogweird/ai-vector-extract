@@ -1,0 +1,12 @@
+[package]
+name = "ai-vector-extract"
+version = "0.1.0"
+edition = "2024"
+authors = ["hogweird"]
+license = "MIT"
+
+[[bin]]
+name = "aivx"
+path = "src/main.rs"
+
+[dependencies]
