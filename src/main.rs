@@ -11,6 +11,13 @@ use geom::Matrix;
 struct GState {
     ctm: Matrix,
     line_width: f64,
+    fill: [f64; 3],
+    stroke: [f64; 3],
+}
+
+fn hex(c: [f64; 3]) -> String {
+    let b = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", b(c[0]), b(c[1]), b(c[2]))
 }
 
 fn num(o: &Object) -> f64 {
@@ -22,7 +29,11 @@ fn num(o: &Object) -> f64 {
 }
 
 fn main() {
-    let path = env::args().nth(1).expect("usage: aivx <file.ai|file.pdf>");
+    let path = env::args().nth(1).expect("usage: aivx <file.ai|file.pdf> [out.svg]");
+    let out_path = env::args().nth(2).unwrap_or_else(|| {
+        let p = std::path::Path::new(&path);
+        p.with_extension("svg").to_string_lossy().into_owned()
+    });
     let data = std::fs::read(&path).expect("read failed");
     if data.starts_with(b"%!PS-Adobe") {
         eprintln!("{}: postscript (old .ai?), not supported", path);
@@ -40,7 +51,7 @@ fn main() {
     writeln!(out, r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {} {}">"#, w, h).unwrap();
     let mut d = String::new();
     // flip y, origin at top left of the media box
-    let mut gs = GState { ctm: Matrix::new(1.0, 0.0, 0.0, -1.0, -mb[0], mb[3]), line_width: 1.0 };
+    let mut gs = GState { ctm: Matrix::new(1.0, 0.0, 0.0, -1.0, -mb[0], mb[3]), line_width: 1.0, fill: [0.0; 3], stroke: [0.0; 3] };
     let mut stack: Vec<GState> = vec![];
     let (mut cx, mut cy) = (0.0, 0.0);
     for op in &content.operations {
@@ -51,6 +62,10 @@ fn main() {
             "Q" => { if let Some(s) = stack.pop() { gs = s; } }
             "cm" => gs.ctm = Matrix::new(a[0], a[1], a[2], a[3], a[4], a[5]).then(&gs.ctm),
             "w" => gs.line_width = a[0],
+            "g" => gs.fill = [a[0]; 3],
+            "G" => gs.stroke = [a[0]; 3],
+            "rg" => gs.fill = [a[0], a[1], a[2]],
+            "RG" => gs.stroke = [a[0], a[1], a[2]],
             "m" => {
                 let (x, y) = m.apply(a[0], a[1]);
                 write!(d, "M{} {} ", x, y).unwrap();
@@ -84,12 +99,12 @@ fn main() {
                 d.push_str("Z ");
             }
             "f" | "F" | "f*" => {
-                writeln!(out, r#"<path d="{}"/>"#, d.trim()).unwrap();
+                writeln!(out, r#"<path d="{}" fill="{}"/>"#, d.trim(), hex(gs.fill)).unwrap();
                 d.clear();
             }
             "S" | "s" => {
                 let lw = gs.line_width * gs.ctm.mean_scale();
-                writeln!(out, r#"<path d="{}" fill="none" stroke="black" stroke-width="{}"/>"#, d.trim(), lw).unwrap();
+                writeln!(out, r#"<path d="{}" fill="none" stroke="{}" stroke-width="{}"/>"#, d.trim(), hex(gs.stroke), lw).unwrap();
                 d.clear();
             }
             "n" => d.clear(),
@@ -98,5 +113,6 @@ fn main() {
     }
     let _ = (cx, cy);
     out.push_str("</svg>\n");
-    print!("{}", out);
+    std::fs::write(&out_path, out).expect("write failed");
+    println!("wrote {}", out_path);
 }
