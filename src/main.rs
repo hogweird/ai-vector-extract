@@ -4,6 +4,15 @@ use std::fmt::Write;
 use lopdf::content::Content;
 use lopdf::{Document, Object};
 
+mod geom;
+use geom::Matrix;
+
+#[derive(Clone)]
+struct GState {
+    ctm: Matrix,
+    line_width: f64,
+}
+
 fn num(o: &Object) -> f64 {
     match o {
         Object::Integer(i) => *i as f64,
@@ -24,41 +33,63 @@ fn main() {
     let raw = doc.get_page_content(page).unwrap();
     let content = Content::decode(&raw).unwrap();
 
-    // TODO mediabox, ctm, everything
-    let h = 800.0;
+    let page_dict = doc.get_dictionary(page).unwrap();
+    let mb: Vec<f64> = page_dict.get(b"MediaBox").and_then(Object::as_array).map(|a| a.iter().map(num).collect()).unwrap_or(vec![0.0, 0.0, 612.0, 792.0]);
+    let (w, h) = (mb[2] - mb[0], mb[3] - mb[1]);
     let mut out = String::new();
-    writeln!(out, r#"<svg xmlns="http://www.w3.org/2000/svg">"#).unwrap();
+    writeln!(out, r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {} {}">"#, w, h).unwrap();
     let mut d = String::new();
+    // flip y, origin at top left of the media box
+    let mut gs = GState { ctm: Matrix::new(1.0, 0.0, 0.0, -1.0, -mb[0], mb[3]), line_width: 1.0 };
+    let mut stack: Vec<GState> = vec![];
     let (mut cx, mut cy) = (0.0, 0.0);
     for op in &content.operations {
         let a: Vec<f64> = op.operands.iter().map(num).collect();
+        let m = gs.ctm;
         match op.operator.as_str() {
+            "q" => stack.push(gs.clone()),
+            "Q" => { if let Some(s) = stack.pop() { gs = s; } }
+            "cm" => gs.ctm = Matrix::new(a[0], a[1], a[2], a[3], a[4], a[5]).then(&gs.ctm),
+            "w" => gs.line_width = a[0],
             "m" => {
-                write!(d, "M{} {} ", a[0], h - a[1]).unwrap();
+                let (x, y) = m.apply(a[0], a[1]);
+                write!(d, "M{} {} ", x, y).unwrap();
                 (cx, cy) = (a[0], a[1]);
             }
             "l" => {
-                write!(d, "L{} {} ", a[0], h - a[1]).unwrap();
+                let (x, y) = m.apply(a[0], a[1]);
+                write!(d, "L{} {} ", x, y).unwrap();
                 (cx, cy) = (a[0], a[1]);
             }
             "c" => {
-                write!(d, "C{} {} {} {} {} {} ", a[0], h - a[1], a[2], h - a[3], a[4], h - a[5]).unwrap();
+                let (x1, y1) = m.apply(a[0], a[1]);
+                let (x2, y2) = m.apply(a[2], a[3]);
+                let (x3, y3) = m.apply(a[4], a[5]);
+                write!(d, "C{} {} {} {} {} {} ", x1, y1, x2, y2, x3, y3).unwrap();
                 (cx, cy) = (a[4], a[5]);
             }
             "v" | "y" => {
-                write!(d, "C{} {} {} {} {} {} ", a[0], h - a[1], a[2], h - a[3], a[2], h - a[3]).unwrap();
+                let (x1, y1) = m.apply(a[0], a[1]);
+                let (x2, y2) = m.apply(a[2], a[3]);
+                write!(d, "C{} {} {} {} {} {} ", x1, y1, x2, y2, x2, y2).unwrap();
                 (cx, cy) = (a[2], a[3]);
             }
             "h" => d.push_str("Z "),
             "re" => {
-                write!(d, "M{} {} h{} v{} h{} Z ", a[0], h - a[1], a[2], -a[3], -a[2]).unwrap();
+                let pts = [(a[0], a[1]), (a[0] + a[2], a[1]), (a[0] + a[2], a[1] + a[3]), (a[0], a[1] + a[3])];
+                for (i, (px, py)) in pts.iter().enumerate() {
+                    let (x, y) = m.apply(*px, *py);
+                    write!(d, "{}{} {} ", if i == 0 { "M" } else { "L" }, x, y).unwrap();
+                }
+                d.push_str("Z ");
             }
             "f" | "F" | "f*" => {
                 writeln!(out, r#"<path d="{}"/>"#, d.trim()).unwrap();
                 d.clear();
             }
             "S" | "s" => {
-                writeln!(out, r#"<path d="{}" fill="none" stroke="black"/>"#, d.trim()).unwrap();
+                let lw = gs.line_width * gs.ctm.mean_scale();
+                writeln!(out, r#"<path d="{}" fill="none" stroke="black" stroke-width="{}"/>"#, d.trim(), lw).unwrap();
                 d.clear();
             }
             "n" => d.clear(),
