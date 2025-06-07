@@ -24,6 +24,7 @@ name = "ai-vector-extract"
 version = "0.1.0"
 dependencies = [
  "lopdf",
+ "thiserror",
 ]
 
 [[package]]

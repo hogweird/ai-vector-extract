@@ -5,9 +5,14 @@ edition = "2024"
 authors = ["hogweird"]
 license = "MIT"
 
+[lib]
+name = "aivx"
+path = "src/lib.rs"
+
 [[bin]]
 name = "aivx"
 path = "src/main.rs"
 
 [dependencies]
 lopdf = "0.36"
+thiserror = "2.0.12"
