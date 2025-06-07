@@ -15,3 +15,11 @@ fn transforms_are_applied() {
     // horizontal line scaled 2x around the page centre
     assert!(svg.contains("M70 150 L230 150"));
 }
+
+#[test]
+fn crop_box_sets_the_viewbox() {
+    let svg = support::convert("cropped", support::pdfgen::cropped());
+    assert!(svg.contains(r#"viewBox="0 0 200 150""#));
+    // y flipped against the crop box top (150)
+    assert!(svg.contains("M0 150 L100 150 L100 50 L0 50 Z"));
+}

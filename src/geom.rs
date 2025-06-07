@@ -63,3 +63,31 @@ mod tests {
         assert_eq!(m.apply(1.0, 1.0), (22.0, 2.0));
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rect {
+    pub x0: f64,
+    pub y0: f64,
+    pub x1: f64,
+    pub y1: f64,
+}
+
+impl Rect {
+    /// normalised, PDF allows any two opposite corners
+    pub fn new(a: f64, b: f64, c: f64, d: f64) -> Rect {
+        Rect { x0: a.min(c), y0: b.min(d), x1: a.max(c), y1: b.max(d) }
+    }
+
+    pub fn width(&self) -> f64 {
+        self.x1 - self.x0
+    }
+
+    pub fn height(&self) -> f64 {
+        self.y1 - self.y0
+    }
+
+    pub fn intersect(&self, o: &Rect) -> Option<Rect> {
+        let r = Rect { x0: self.x0.max(o.x0), y0: self.y0.max(o.y0), x1: self.x1.min(o.x1), y1: self.y1.min(o.y1) };
+        if r.x0 < r.x1 && r.y0 < r.y1 { Some(r) } else { None }
+    }
+}

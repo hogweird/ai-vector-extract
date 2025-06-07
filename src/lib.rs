@@ -2,11 +2,12 @@
 
 pub mod geom;
 mod interp;
+mod page;
 mod path;
 mod svg;
 
 use lopdf::content::Content;
-use lopdf::{Document, Object, ObjectId};
+use lopdf::{Document, ObjectId};
 
 use crate::geom::Matrix;
 
@@ -45,19 +46,15 @@ impl Doc {
     pub fn page_svg(&self, index: usize) -> Result<String> {
         let id = *self.pages.get(index).ok_or(Error::NoPage(index))?;
         let page = self.pdf.get_dictionary(id)?;
-        let mb = page
-            .get(b"MediaBox")
-            .and_then(Object::as_array)
-            .map(|a| a.iter().map(interp::num).collect::<Vec<_>>())
-            .unwrap_or_else(|_| vec![0.0, 0.0, 612.0, 792.0]);
-        let (w, h) = (mb[2] - mb[0], mb[3] - mb[1]);
-        // flip y, origin at top left of the media box
-        let base = Matrix::new(1.0, 0.0, 0.0, -1.0, -mb[0], mb[3]);
+        let boxes = page::PageBoxes::read(&self.pdf, page);
+        let vb = boxes.crop;
+        // flip y, origin at top left of the visible box
+        let base = Matrix::new(1.0, 0.0, 0.0, -1.0, -vb.x0, vb.y1);
 
         let raw = self.pdf.get_page_content(id)?;
         let content = Content::decode(&raw)?;
         let mut out = svg::SvgOut::new();
         interp::run(&content.operations, base, &mut out);
-        Ok(out.finish(w, h))
+        Ok(out.finish(vb.width(), vb.height()))
     }
 }

@@ -6,7 +6,18 @@ use lopdf::{Document, Object, Stream, dictionary};
 
 pub struct PageSpec {
     pub media: [i64; 4],
+    pub crop: Option<[i64; 4]>,
     pub content: String,
+}
+
+impl PageSpec {
+    pub fn new(media: [i64; 4], content: &str) -> PageSpec {
+        PageSpec { media, crop: None, content: content.to_string() }
+    }
+}
+
+fn arr(v: &[i64]) -> Object {
+    Object::Array(v.iter().map(|&x| Object::Integer(x)).collect())
 }
 
 pub fn build(pages: Vec<PageSpec>) -> Vec<u8> {
@@ -15,13 +26,17 @@ pub fn build(pages: Vec<PageSpec>) -> Vec<u8> {
     let mut kids = vec![];
     for p in pages {
         let content_id = doc.add_object(Stream::new(dictionary! {}, p.content.into_bytes()));
-        let page_id = doc.add_object(dictionary! {
+        let mut page = dictionary! {
             "Type" => "Page",
             "Parent" => pages_id,
-            "MediaBox" => p.media.iter().map(|&v| Object::Integer(v)).collect::<Vec<_>>(),
+            "MediaBox" => arr(&p.media),
             "Contents" => content_id,
             "Resources" => dictionary! {},
-        });
+        };
+        if let Some(c) = p.crop {
+            page.set("CropBox", arr(&c));
+        }
+        let page_id = doc.add_object(page);
         kids.push(Object::Reference(page_id));
     }
     let count = kids.len() as i64;
@@ -37,27 +52,32 @@ pub fn build(pages: Vec<PageSpec>) -> Vec<u8> {
 }
 
 pub fn shapes() -> Vec<u8> {
-    build(vec![PageSpec {
-        media: [0, 0, 200, 100],
-        content: "
+    build(vec![PageSpec::new(
+        [0, 0, 200, 100],
+        "
             1 0 0 rg 10 10 m 60 10 l 60 60 l h f
             0 0 1 RG 2 w 70 20 m 80 90 120 90 130 20 c S
             0 g 140 10 m 150 60 190 60 v f
             0.5 g 140 70 m 190 90 190 70 y f
-        "
-        .into(),
-    }])
+        ",
+    )])
 }
 
 pub fn transforms() -> Vec<u8> {
-    build(vec![PageSpec {
-        media: [0, 0, 300, 300],
-        content: "
+    build(vec![PageSpec::new(
+        [0, 0, 300, 300],
+        "
             q 1 0 0 1 150 150 cm
               q 0.7071 0.7071 -0.7071 0.7071 0 0 cm 0 0.5 0 rg -50 -50 100 100 re f Q
               q 2 0 0 0.5 0 0 cm 1 0 0 RG 1 w -40 0 m 40 0 l S Q
             Q
-        "
-        .into(),
-    }])
+        ",
+    )])
+}
+
+/// media box with a negative origin and a crop box inside it
+pub fn cropped() -> Vec<u8> {
+    let mut p = PageSpec::new([-50, -50, 250, 250], "0 0 1 rg 0 0 100 100 re f");
+    p.crop = Some([0, 0, 200, 150]);
+    build(vec![p])
 }
