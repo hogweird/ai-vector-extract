@@ -14,7 +14,7 @@ pub fn convert(name: &str, pdf: Vec<u8>) -> String {
     let input = tmp(&format!("{}.pdf", name));
     let output = tmp(&format!("{}.svg", name));
     std::fs::write(&input, pdf).unwrap();
-    let st = Command::new(env!("CARGO_BIN_EXE_aivx")).arg(&input).arg(&output).status().unwrap();
+    let st = Command::new(env!("CARGO_BIN_EXE_aivx")).arg(&input).arg("-o").arg(tmp("")).status().unwrap();
     assert!(st.success());
     std::fs::read_to_string(output).unwrap()
 }

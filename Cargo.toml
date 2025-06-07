@@ -14,5 +14,7 @@ name = "aivx"
 path = "src/main.rs"
 
 [dependencies]
+anyhow = "1.0.98"
+clap = { version = "4.5.39", features = ["derive"] }
 lopdf = "0.36"
 thiserror = "2.0.12"

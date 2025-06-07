@@ -1,27 +1,32 @@
-use std::env;
-use std::process::exit;
+use std::path::PathBuf;
 
-fn main() {
-    let path = env::args().nth(1).expect("usage: aivx <file.ai|file.pdf> [out.svg]");
-    let out_path = env::args()
-        .nth(2)
-        .unwrap_or_else(|| std::path::Path::new(&path).with_extension("svg").to_string_lossy().into_owned());
-    let data = std::fs::read(&path).expect("read failed");
-    let doc = match aivx::Doc::from_bytes(&data) {
-        Ok(d) => d,
-        Err(e) => {
-            eprintln!("{}: {}", path, e);
-            exit(1);
-        }
-    };
-    match doc.page_svg(0) {
-        Ok(svg) => {
-            std::fs::write(&out_path, svg).expect("write failed");
-            println!("wrote {}", out_path);
-        }
-        Err(e) => {
-            eprintln!("{}: {}", path, e);
-            exit(1);
-        }
-    }
+use anyhow::{Context, Result};
+use clap::Parser;
+
+/// Extract vector artwork from Illustrator (.ai) and PDF files as SVG.
+#[derive(Parser)]
+#[command(name = "aivx", version)]
+struct Args {
+    /// input .ai or .pdf
+    input: PathBuf,
+    /// output directory
+    #[arg(short, long, default_value = ".")]
+    out: PathBuf,
+    /// page to convert (1-based)
+    #[arg(short, long, default_value_t = 1)]
+    page: usize,
+}
+
+fn main() -> Result<()> {
+    let args = Args::parse();
+    let data = std::fs::read(&args.input).with_context(|| format!("reading {}", args.input.display()))?;
+    let doc = aivx::Doc::from_bytes(&data).with_context(|| format!("{}", args.input.display()))?;
+    let svg = doc.page_svg(args.page.saturating_sub(1))?;
+
+    std::fs::create_dir_all(&args.out)?;
+    let stem = args.input.file_stem().map(|s| s.to_string_lossy()).unwrap_or("out".into());
+    let out = args.out.join(format!("{}.svg", stem));
+    std::fs::write(&out, svg).with_context(|| format!("writing {}", out.display()))?;
+    println!("{}", out.display());
+    Ok(())
 }
