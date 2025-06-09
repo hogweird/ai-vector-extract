@@ -15,8 +15,9 @@ pub enum Seg {
 #[derive(Debug, Default, Clone)]
 pub struct Path {
     pub segs: Vec<Seg>,
-    /// current point, output space
+    /// current point and start of the current subpath, output space
     cur: (f64, f64),
+    start: (f64, f64),
 }
 
 impl Path {
@@ -28,6 +29,7 @@ impl Path {
         let (x, y) = m.apply(x, y);
         self.segs.push(Seg::M(x, y));
         self.cur = (x, y);
+        self.start = (x, y);
     }
 
     pub fn line_to(&mut self, m: &Matrix, x: f64, y: f64) {
@@ -63,6 +65,7 @@ impl Path {
 
     pub fn close(&mut self) {
         self.segs.push(Seg::Z);
+        self.cur = self.start;
     }
 
     pub fn rect(&mut self, m: &Matrix, x: f64, y: f64, w: f64, h: f64) {

@@ -54,3 +54,10 @@ fn v_and_y_curves() {
     // 140 70 m 190 90 190 70 y -> second control point is the end point
     assert!(svg.contains("M140 30 C190 10 190 30 190 30"));
 }
+
+#[test]
+fn current_point_after_close_and_re() {
+    let svg = support::convert("curpt", support::pdfgen::current_point());
+    assert!(svg.contains("Z C10 90 90 10 90 90"));
+    assert!(svg.contains("Z C20 80 60 40 80 80"));
+}

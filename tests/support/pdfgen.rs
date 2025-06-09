@@ -107,3 +107,11 @@ pub fn painting() -> Vec<u8> {
     );
     build(vec![PageSpec::new([0, 0, 260, 100], &content)])
 }
+
+/// curves that depend on the current point after h / re
+pub fn current_point() -> Vec<u8> {
+    build(vec![PageSpec::new(
+        [0, 0, 100, 100],
+        "10 10 m 50 10 l 50 50 l h 90 90 90 10 v S 20 20 10 10 re 60 60 80 20 v S",
+    )])
+}
