@@ -81,3 +81,15 @@ pub fn cropped() -> Vec<u8> {
     p.crop = Some([0, 0, 200, 150]);
     build(vec![p])
 }
+
+pub fn strokes() -> Vec<u8> {
+    build(vec![PageSpec::new(
+        [0, 0, 200, 200],
+        "
+            8 w 1 J 1 j 20 20 m 100 20 l 100 60 l S
+            2 J 2 j 20 80 m 100 80 l S
+            0 J 0 j 1 w [6 3] 0 d 20 120 m 180 120 l S
+            [] 0 d q 2 0 0 2 0 0 cm 0.5 w 10 80 m 90 80 l S Q
+        ",
+    )])
+}

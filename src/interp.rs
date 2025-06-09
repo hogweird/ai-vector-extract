@@ -17,12 +17,58 @@ pub fn num(o: &Object) -> f64 {
 struct GState {
     ctm: Matrix,
     line_width: f64,
+    line_cap: i64,
+    line_join: i64,
+    miter_limit: f64,
+    dash: Vec<f64>,
+    dash_phase: f64,
     fill: [f64; 3],
     stroke: [f64; 3],
 }
 
+impl GState {
+    fn new(ctm: Matrix) -> GState {
+        GState {
+            ctm,
+            line_width: 1.0,
+            line_cap: 0,
+            line_join: 0,
+            miter_limit: 10.0,
+            dash: vec![],
+            dash_phase: 0.0,
+            fill: [0.0; 3],
+            stroke: [0.0; 3],
+        }
+    }
+
+    fn stroke_attrs(&self, attrs: &mut Vec<(&'static str, String)>) {
+        let scale = self.ctm.mean_scale();
+        attrs.push(("stroke", hex(self.stroke)));
+        attrs.push(("stroke-width", fnum(self.line_width * scale)));
+        match self.line_cap {
+            1 => attrs.push(("stroke-linecap", "round".into())),
+            2 => attrs.push(("stroke-linecap", "square".into())),
+            _ => {}
+        }
+        match self.line_join {
+            1 => attrs.push(("stroke-linejoin", "round".into())),
+            2 => attrs.push(("stroke-linejoin", "bevel".into())),
+            // svg default is 4, pdf default is 10
+            _ => {
+                if self.miter_limit != 4.0 {
+                    attrs.push(("stroke-miterlimit", fnum(self.miter_limit)))
+                }
+            }
+        }
+        if !self.dash.is_empty() {
+            let d: Vec<String> = self.dash.iter().map(|v| fnum(v * scale)).collect();
+            attrs.push(("stroke-dasharray", d.join(" ")));
+        }
+    }
+}
+
 pub fn run(ops: &[Operation], base: Matrix, out: &mut SvgOut) {
-    let mut gs = GState { ctm: base, line_width: 1.0, fill: [0.0; 3], stroke: [0.0; 3] };
+    let mut gs = GState::new(base);
     let mut stack: Vec<GState> = vec![];
     let mut path = Path::default();
 
@@ -35,7 +81,7 @@ pub fn run(ops: &[Operation], base: Matrix, out: &mut SvgOut) {
             "re" | "v" | "y" => 4,
             "rg" | "RG" => 3,
             "m" | "l" => 2,
-            "w" | "g" | "G" => 1,
+            "w" | "J" | "j" | "M" | "g" | "G" => 1,
             _ => 0,
         };
         if a.len() < need {
@@ -50,6 +96,15 @@ pub fn run(ops: &[Operation], base: Matrix, out: &mut SvgOut) {
             }
             "cm" => gs.ctm = Matrix::new(a[0], a[1], a[2], a[3], a[4], a[5]).then(&gs.ctm),
             "w" => gs.line_width = a[0],
+            "J" => gs.line_cap = a[0] as i64,
+            "j" => gs.line_join = a[0] as i64,
+            "M" => gs.miter_limit = a[0],
+            "d" => {
+                if let Some(Ok(arr)) = op.operands.first().map(Object::as_array) {
+                    gs.dash = arr.iter().map(num).collect();
+                    gs.dash_phase = a.get(1).copied().unwrap_or(0.0);
+                }
+            }
             "g" => gs.fill = [a[0]; 3],
             "G" => gs.stroke = [a[0]; 3],
             "rg" => gs.fill = [a[0], a[1], a[2]],
@@ -65,11 +120,9 @@ pub fn run(ops: &[Operation], base: Matrix, out: &mut SvgOut) {
                 path = Path::default();
             }
             "S" | "s" => {
-                let lw = gs.line_width * gs.ctm.mean_scale();
-                out.path(
-                    &path.to_d(),
-                    &[("fill", "none".into()), ("stroke", hex(gs.stroke)), ("stroke-width", fnum(lw))],
-                );
+                let mut attrs = vec![("fill", "none".to_string())];
+                gs.stroke_attrs(&mut attrs);
+                out.path(&path.to_d(), &attrs);
                 path = Path::default();
             }
             "n" => path = Path::default(),

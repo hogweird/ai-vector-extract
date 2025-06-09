@@ -23,3 +23,15 @@ fn crop_box_sets_the_viewbox() {
     // y flipped against the crop box top (150)
     assert!(svg.contains("M0 150 L100 150 L100 50 L0 50 Z"));
 }
+
+#[test]
+fn stroke_parameters() {
+    let svg = support::convert("strokes", support::pdfgen::strokes());
+    assert!(svg.contains(r#"stroke-width="8" stroke-linecap="round" stroke-linejoin="round""#));
+    assert!(svg.contains(r#"stroke-linecap="square" stroke-linejoin="bevel""#));
+    assert!(svg.contains(r#"stroke-dasharray="6 3""#));
+    // default miter limit is 10 in pdf, svg needs to be told
+    assert!(svg.contains(r#"stroke-miterlimit="10""#));
+    // line width follows the ctm
+    assert!(svg.contains(r##"d="M20 40 L180 40" fill="none" stroke="#000000" stroke-width="1""##));
+}
