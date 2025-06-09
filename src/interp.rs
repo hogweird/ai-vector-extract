@@ -115,18 +115,38 @@ pub fn run(ops: &[Operation], base: Matrix, out: &mut SvgOut) {
             "v" | "y" => path.curve_to(&m, [a[0], a[1], a[2], a[3], a[2], a[3]]),
             "h" => path.close(),
             "re" => path.rect(&m, a[0], a[1], a[2], a[3]),
-            "f" | "F" | "f*" => {
-                out.path(&path.to_d(), &[("fill", hex(gs.fill))]);
-                path = Path::default();
-            }
-            "S" | "s" => {
-                let mut attrs = vec![("fill", "none".to_string())];
-                gs.stroke_attrs(&mut attrs);
-                out.path(&path.to_d(), &attrs);
+            "f" | "F" | "f*" | "S" | "s" | "B" | "B*" | "b" | "b*" => {
+                let o = op.operator.as_str();
+                if matches!(o, "s" | "b" | "b*") {
+                    path.close();
+                }
+                let fill = matches!(o, "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
+                let stroke = matches!(o, "S" | "s" | "B" | "B*" | "b" | "b*");
+                let evenodd = o.ends_with('*');
+                paint(out, &gs, &path, fill, stroke, evenodd);
                 path = Path::default();
             }
             "n" => path = Path::default(),
             _ => {}
         }
     }
+}
+
+fn paint(out: &mut SvgOut, gs: &GState, path: &Path, fill: bool, stroke: bool, evenodd: bool) {
+    if path.is_empty() {
+        return;
+    }
+    let mut attrs = vec![];
+    if fill {
+        attrs.push(("fill", hex(gs.fill)));
+        if evenodd {
+            attrs.push(("fill-rule", "evenodd".to_string()));
+        }
+    } else {
+        attrs.push(("fill", "none".to_string()));
+    }
+    if stroke {
+        gs.stroke_attrs(&mut attrs);
+    }
+    out.path(&path.to_d(), &attrs);
 }

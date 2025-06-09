@@ -93,3 +93,17 @@ pub fn strokes() -> Vec<u8> {
         ",
     )])
 }
+
+pub fn painting() -> Vec<u8> {
+    // two concentric squares per op so the fill rule matters
+    let sq = |x: i64| format!("{x} 10 m {} 10 l {} 50 l {x} 50 l h {} 20 m {} 20 l {} 40 l {} 40 l h", x + 40, x + 40, x + 10, x + 30, x + 30, x + 10);
+    let content = format!(
+        "1 0 0 rg 0 0 1 RG 2 w {} f* {} B {} B* {} b {} b* 10 60 m 50 60 l 50 90 l s",
+        sq(10),
+        sq(60),
+        sq(110),
+        sq(160),
+        sq(210)
+    );
+    build(vec![PageSpec::new([0, 0, 260, 100], &content)])
+}

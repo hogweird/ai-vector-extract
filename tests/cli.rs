@@ -35,3 +35,13 @@ fn stroke_parameters() {
     // line width follows the ctm
     assert!(svg.contains(r##"d="M20 40 L180 40" fill="none" stroke="#000000" stroke-width="1""##));
 }
+
+#[test]
+fn painting_operators() {
+    let svg = support::convert("painting", support::pdfgen::painting());
+    assert_eq!(svg.matches("<path").count(), 6);
+    assert_eq!(svg.matches(r#"fill-rule="evenodd""#).count(), 3);
+    assert_eq!(svg.matches(r##"stroke="#0000ff""##).count(), 5);
+    // s closes the path before stroking
+    assert!(svg.contains(r#"<path d="M10 40 L50 40 L50 10 Z" fill="none""#));
+}
