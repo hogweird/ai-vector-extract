@@ -112,7 +112,8 @@ pub fn run(ops: &[Operation], base: Matrix, out: &mut SvgOut) {
             "m" => path.move_to(&m, a[0], a[1]),
             "l" => path.line_to(&m, a[0], a[1]),
             "c" => path.curve_to(&m, [a[0], a[1], a[2], a[3], a[4], a[5]]),
-            "v" | "y" => path.curve_to(&m, [a[0], a[1], a[2], a[3], a[2], a[3]]),
+            "v" => path.curve_v(&m, [a[0], a[1], a[2], a[3]]),
+            "y" => path.curve_y(&m, [a[0], a[1], a[2], a[3]]),
             "h" => path.close(),
             "re" => path.rect(&m, a[0], a[1], a[2], a[3]),
             "f" | "F" | "f*" | "S" | "s" | "B" | "B*" | "b" | "b*" => {

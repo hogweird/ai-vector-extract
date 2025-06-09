@@ -45,3 +45,12 @@ fn painting_operators() {
     // s closes the path before stroking
     assert!(svg.contains(r#"<path d="M10 40 L50 40 L50 10 Z" fill="none""#));
 }
+
+#[test]
+fn v_and_y_curves() {
+    let svg = support::convert("shapes", support::pdfgen::shapes());
+    // 140 10 m 150 60 190 60 v -> first control point is the current point
+    assert!(svg.contains("M140 90 C140 90 150 40 190 40"));
+    // 140 70 m 190 90 190 70 y -> second control point is the end point
+    assert!(svg.contains("M140 30 C190 10 190 30 190 30"));
+}

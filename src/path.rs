@@ -15,6 +15,8 @@ pub enum Seg {
 #[derive(Debug, Default, Clone)]
 pub struct Path {
     pub segs: Vec<Seg>,
+    /// current point, output space
+    cur: (f64, f64),
 }
 
 impl Path {
@@ -25,11 +27,13 @@ impl Path {
     pub fn move_to(&mut self, m: &Matrix, x: f64, y: f64) {
         let (x, y) = m.apply(x, y);
         self.segs.push(Seg::M(x, y));
+        self.cur = (x, y);
     }
 
     pub fn line_to(&mut self, m: &Matrix, x: f64, y: f64) {
         let (x, y) = m.apply(x, y);
         self.segs.push(Seg::L(x, y));
+        self.cur = (x, y);
     }
 
     pub fn curve_to(&mut self, m: &Matrix, p: [f64; 6]) {
@@ -37,6 +41,24 @@ impl Path {
         let (x2, y2) = m.apply(p[2], p[3]);
         let (x3, y3) = m.apply(p[4], p[5]);
         self.segs.push(Seg::C(x1, y1, x2, y2, x3, y3));
+        self.cur = (x3, y3);
+    }
+
+    /// `v`: first control point is the current point
+    pub fn curve_v(&mut self, m: &Matrix, p: [f64; 4]) {
+        let (x2, y2) = m.apply(p[0], p[1]);
+        let (x3, y3) = m.apply(p[2], p[3]);
+        let (x1, y1) = self.cur;
+        self.segs.push(Seg::C(x1, y1, x2, y2, x3, y3));
+        self.cur = (x3, y3);
+    }
+
+    /// `y`: second control point is the end point
+    pub fn curve_y(&mut self, m: &Matrix, p: [f64; 4]) {
+        let (x1, y1) = m.apply(p[0], p[1]);
+        let (x3, y3) = m.apply(p[2], p[3]);
+        self.segs.push(Seg::C(x1, y1, x3, y3, x3, y3));
+        self.cur = (x3, y3);
     }
 
     pub fn close(&mut self) {
