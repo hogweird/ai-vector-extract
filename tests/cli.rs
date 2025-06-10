@@ -79,6 +79,8 @@ fn clip_paths() {
 fn colour_spaces() {
     let svg = support::convert("colours", support::pdfgen::colours());
     let fills: Vec<&str> = svg.split(r#"fill=""#).skip(1).map(|s| &s[..7]).collect();
-    // k black, k cyan, rgb green, iccbased gray, lab white, unknown -> black
-    assert_eq!(fills, ["#000000", "#00ffff", "#00ff00", "#404040", "#ffffff", "#000000"]);
+    // k black, k cyan, rgb green, iccbased gray, lab white, unknown -> black, stroke only
+    assert_eq!(fills, ["#000000", "#00ffff", "#00ff00", "#404040", "#ffffff", "#000000", "none\" s"]);
+    // indexed with a hex string palette, entry 1
+    assert!(svg.contains(r##"stroke="#ff8000""##));
 }

@@ -167,6 +167,7 @@ pub fn colours() -> Vec<u8> {
             /CS0 cs 0.25 scn 150 0 50 50 re f
             /CS1 cs 100 0 0 scn 200 0 50 50 re f
             /Nope cs 250 0 50 50 re f
+            /CS2 CS 1 SCN 4 w 10 25 m 290 25 l S
         ",
     );
     let mut b = Builder::new();
@@ -174,6 +175,8 @@ pub fn colours() -> Vec<u8> {
     let mut cs = Dictionary::new();
     cs.set("CS0", Object::Array(vec!["ICCBased".into(), icc.into()]));
     cs.set("CS1", Object::Array(vec!["Lab".into(), dictionary! { "WhitePoint" => vec![0.9505.into(), 1.into(), 1.089.into()] }.into()]));
+    let palette = Object::String(vec![255, 0, 0, 255, 128, 0], lopdf::StringFormat::Hexadecimal);
+    cs.set("CS2", Object::Array(vec!["Indexed".into(), "DeviceRGB".into(), 1.into(), palette]));
     p.resources.set("ColorSpace", cs);
     b.page(p);
     b.finish()
