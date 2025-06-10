@@ -1,6 +1,7 @@
 use lopdf::Object;
 use lopdf::content::Operation;
 
+use crate::color::cmyk_to_rgb;
 use crate::geom::Matrix;
 use crate::path::Path;
 use crate::svg::{SvgOut, hex, num as fnum};
@@ -82,6 +83,7 @@ pub fn run(ops: &[Operation], base: Matrix, out: &mut SvgOut) {
         // most operators have a fixed arity; skip broken ones instead of panicking
         let need = match op.operator.as_str() {
             "cm" | "c" => 6,
+            "k" | "K" => 4,
             "re" | "v" | "y" => 4,
             "rg" | "RG" => 3,
             "m" | "l" => 2,
@@ -113,6 +115,8 @@ pub fn run(ops: &[Operation], base: Matrix, out: &mut SvgOut) {
             "G" => gs.stroke = [a[0]; 3],
             "rg" => gs.fill = [a[0], a[1], a[2]],
             "RG" => gs.stroke = [a[0], a[1], a[2]],
+            "k" => gs.fill = cmyk_to_rgb(a[0], a[1], a[2], a[3]),
+            "K" => gs.stroke = cmyk_to_rgb(a[0], a[1], a[2], a[3]),
             "m" => path.move_to(&m, a[0], a[1]),
             "l" => path.line_to(&m, a[0], a[1]),
             "c" => path.curve_to(&m, [a[0], a[1], a[2], a[3], a[4], a[5]]),
