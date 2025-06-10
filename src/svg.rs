@@ -23,11 +23,16 @@ impl SvgOut {
         SvgOut { body: String::new(), defs: String::new(), next_id: 0 }
     }
 
-    /// add a clipPath to defs, returns its id
-    pub fn clip_path(&mut self, d: &str, evenodd: bool) -> String {
+    /// add a clipPath to defs, returns its id. A clip inside another clip
+    /// references the outer one, svg intersects them for us.
+    pub fn clip_path(&mut self, d: &str, evenodd: bool, outer: Option<&str>) -> String {
         self.next_id += 1;
         let id = format!("c{}", self.next_id);
-        write!(self.defs, r#"<clipPath id="{}"><path d="{}""#, id, d).unwrap();
+        write!(self.defs, r#"<clipPath id="{}""#, id).unwrap();
+        if let Some(o) = outer {
+            write!(self.defs, r#" clip-path="url(#{})""#, o).unwrap();
+        }
+        write!(self.defs, r#"><path d="{}""#, d).unwrap();
         if evenodd {
             self.defs.push_str(r#" clip-rule="evenodd""#);
         }

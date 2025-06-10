@@ -67,6 +67,8 @@ fn clip_paths() {
     let svg = support::convert("clipping", support::pdfgen::clipping());
     assert!(svg.contains(r#"<clipPath id="c1"><path d="M20 180 L120 180 L120 80 L20 80 Z"/></clipPath>"#));
     assert!(svg.contains(r#"clip-rule="evenodd""#));
+    // nested clip intersects with the outer one
+    assert!(svg.contains(r#"<clipPath id="c2" clip-path="url(#c1)">"#));
     assert!(svg.contains(r##"fill="#ff0000" clip-path="url(#c1)""##));
     assert!(svg.contains(r##"fill="#0000ff" clip-path="url(#c2)""##));
     // Q drops the clip again

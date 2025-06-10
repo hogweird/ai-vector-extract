@@ -130,13 +130,13 @@ pub fn run(ops: &[Operation], base: Matrix, out: &mut SvgOut) {
                 let evenodd = o.ends_with('*');
                 paint(out, &gs, &path, fill, stroke, evenodd);
                 if let Some(eo) = pending_clip.take() {
-                    gs.clip = Some(out.clip_path(&path.to_d(), eo));
+                    gs.clip = Some(out.clip_path(&path.to_d(), eo, gs.clip.as_deref()));
                 }
                 path = Path::default();
             }
             "n" => {
                 if let Some(eo) = pending_clip.take() {
-                    gs.clip = Some(out.clip_path(&path.to_d(), eo));
+                    gs.clip = Some(out.clip_path(&path.to_d(), eo, gs.clip.as_deref()));
                 }
                 path = Path::default();
             }
