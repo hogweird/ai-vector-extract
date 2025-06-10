@@ -24,6 +24,7 @@ struct GState {
     dash_phase: f64,
     fill: [f64; 3],
     stroke: [f64; 3],
+    clip: Option<String>,
 }
 
 impl GState {
@@ -38,6 +39,7 @@ impl GState {
             dash_phase: 0.0,
             fill: [0.0; 3],
             stroke: [0.0; 3],
+            clip: None,
         }
     }
 
@@ -71,6 +73,8 @@ pub fn run(ops: &[Operation], base: Matrix, out: &mut SvgOut) {
     let mut gs = GState::new(base);
     let mut stack: Vec<GState> = vec![];
     let mut path = Path::default();
+    // W / W* only take effect after the next painting operator
+    let mut pending_clip: Option<bool> = None;
 
     for op in ops {
         let a: Vec<f64> = op.operands.iter().map(num).collect();
@@ -125,9 +129,19 @@ pub fn run(ops: &[Operation], base: Matrix, out: &mut SvgOut) {
                 let stroke = matches!(o, "S" | "s" | "B" | "B*" | "b" | "b*");
                 let evenodd = o.ends_with('*');
                 paint(out, &gs, &path, fill, stroke, evenodd);
+                if let Some(eo) = pending_clip.take() {
+                    gs.clip = Some(out.clip_path(&path.to_d(), eo));
+                }
                 path = Path::default();
             }
-            "n" => path = Path::default(),
+            "n" => {
+                if let Some(eo) = pending_clip.take() {
+                    gs.clip = Some(out.clip_path(&path.to_d(), eo));
+                }
+                path = Path::default();
+            }
+            "W" => pending_clip = Some(false),
+            "W*" => pending_clip = Some(true),
             _ => {}
         }
     }
@@ -148,6 +162,9 @@ fn paint(out: &mut SvgOut, gs: &GState, path: &Path, fill: bool, stroke: bool, e
     }
     if stroke {
         gs.stroke_attrs(&mut attrs);
+    }
+    if let Some(c) = &gs.clip {
+        attrs.push(("clip-path", format!("url(#{})", c)));
     }
     out.path(&path.to_d(), &attrs);
 }

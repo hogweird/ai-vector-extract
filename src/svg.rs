@@ -14,11 +14,25 @@ pub fn hex(c: [f64; 3]) -> String {
 
 pub struct SvgOut {
     body: String,
+    defs: String,
+    next_id: usize,
 }
 
 impl SvgOut {
     pub fn new() -> Self {
-        SvgOut { body: String::new() }
+        SvgOut { body: String::new(), defs: String::new(), next_id: 0 }
+    }
+
+    /// add a clipPath to defs, returns its id
+    pub fn clip_path(&mut self, d: &str, evenodd: bool) -> String {
+        self.next_id += 1;
+        let id = format!("c{}", self.next_id);
+        write!(self.defs, r#"<clipPath id="{}"><path d="{}""#, id, d).unwrap();
+        if evenodd {
+            self.defs.push_str(r#" clip-rule="evenodd""#);
+        }
+        self.defs.push_str("/></clipPath>\n");
+        id
     }
 
     pub fn path(&mut self, d: &str, attrs: &[(&str, String)]) {
@@ -30,8 +44,10 @@ impl SvgOut {
     }
 
     pub fn finish(self, w: f64, h: f64) -> String {
+        let defs = if self.defs.is_empty() { String::new() } else { format!("<defs>\n{}</defs>\n", self.defs) };
         format!(
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\">\n{}</svg>\n",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\">\n{}{}</svg>\n",
+            defs,
             self.body,
             w = num(w),
             h = num(h)

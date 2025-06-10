@@ -115,3 +115,16 @@ pub fn current_point() -> Vec<u8> {
         "10 10 m 50 10 l 50 50 l h 90 90 90 10 v S 20 20 10 10 re 60 60 80 20 v S",
     )])
 }
+
+pub fn clipping() -> Vec<u8> {
+    build(vec![PageSpec::new(
+        [0, 0, 200, 200],
+        "
+            q 20 20 100 100 re W n
+              1 0 0 rg 0 0 200 200 re f
+              q 60 60 100 100 re W* n 0 0 1 rg 0 0 200 200 re f Q
+            Q
+            0 g 150 150 40 40 re f
+        ",
+    )])
+}

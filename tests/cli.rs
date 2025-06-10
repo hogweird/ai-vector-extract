@@ -61,3 +61,14 @@ fn current_point_after_close_and_re() {
     assert!(svg.contains("Z C10 90 90 10 90 90"));
     assert!(svg.contains("Z C20 80 60 40 80 80"));
 }
+
+#[test]
+fn clip_paths() {
+    let svg = support::convert("clipping", support::pdfgen::clipping());
+    assert!(svg.contains(r#"<clipPath id="c1"><path d="M20 180 L120 180 L120 80 L20 80 Z"/></clipPath>"#));
+    assert!(svg.contains(r#"clip-rule="evenodd""#));
+    assert!(svg.contains(r##"fill="#ff0000" clip-path="url(#c1)""##));
+    assert!(svg.contains(r##"fill="#0000ff" clip-path="url(#c2)""##));
+    // Q drops the clip again
+    assert!(svg.contains(r##"<path d="M150 50 L190 50 L190 10 L150 10 Z" fill="#000000"/>"##));
+}
