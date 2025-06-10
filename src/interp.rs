@@ -1,7 +1,7 @@
-use lopdf::Object;
 use lopdf::content::Operation;
+use lopdf::{Dictionary, Document, Object};
 
-use crate::color::cmyk_to_rgb;
+use crate::color::ColorSpace;
 use crate::geom::Matrix;
 use crate::path::Path;
 use crate::svg::{SvgOut, hex, num as fnum};
@@ -23,6 +23,8 @@ struct GState {
     miter_limit: f64,
     dash: Vec<f64>,
     dash_phase: f64,
+    fill_cs: ColorSpace,
+    stroke_cs: ColorSpace,
     fill: [f64; 3],
     stroke: [f64; 3],
     clip: Option<String>,
@@ -38,6 +40,8 @@ impl GState {
             miter_limit: 10.0,
             dash: vec![],
             dash_phase: 0.0,
+            fill_cs: ColorSpace::Gray,
+            stroke_cs: ColorSpace::Gray,
             fill: [0.0; 3],
             stroke: [0.0; 3],
             clip: None,
@@ -70,7 +74,7 @@ impl GState {
     }
 }
 
-pub fn run(ops: &[Operation], base: Matrix, out: &mut SvgOut) {
+pub fn run(doc: &Document, resources: Option<&Dictionary>, ops: &[Operation], base: Matrix, out: &mut SvgOut) {
     let mut gs = GState::new(base);
     let mut stack: Vec<GState> = vec![];
     let mut path = Path::default();
@@ -111,12 +115,27 @@ pub fn run(ops: &[Operation], base: Matrix, out: &mut SvgOut) {
                     gs.dash_phase = a.get(1).copied().unwrap_or(0.0);
                 }
             }
-            "g" => gs.fill = [a[0]; 3],
-            "G" => gs.stroke = [a[0]; 3],
-            "rg" => gs.fill = [a[0], a[1], a[2]],
-            "RG" => gs.stroke = [a[0], a[1], a[2]],
-            "k" => gs.fill = cmyk_to_rgb(a[0], a[1], a[2], a[3]),
-            "K" => gs.stroke = cmyk_to_rgb(a[0], a[1], a[2], a[3]),
+            "g" | "rg" | "k" => {
+                gs.fill_cs = device_cs(&op.operator);
+                gs.fill = gs.fill_cs.to_rgb(&a);
+            }
+            "G" | "RG" | "K" => {
+                gs.stroke_cs = device_cs(&op.operator);
+                gs.stroke = gs.stroke_cs.to_rgb(&a);
+            }
+            "cs" | "CS" => {
+                let cs = op.operands.first().and_then(|o| ColorSpace::resolve(doc, resources, o));
+                // unknown colour space: keep going in gray rather than bail out
+                let cs = cs.unwrap_or(ColorSpace::Gray);
+                let c = cs.to_rgb(&cs.initial());
+                if op.operator == "cs" {
+                    (gs.fill_cs, gs.fill) = (cs, c);
+                } else {
+                    (gs.stroke_cs, gs.stroke) = (cs, c);
+                }
+            }
+            "sc" | "scn" => gs.fill = gs.fill_cs.to_rgb(&a),
+            "SC" | "SCN" => gs.stroke = gs.stroke_cs.to_rgb(&a),
             "m" => path.move_to(&m, a[0], a[1]),
             "l" => path.line_to(&m, a[0], a[1]),
             "c" => path.curve_to(&m, [a[0], a[1], a[2], a[3], a[4], a[5]]),
@@ -148,6 +167,14 @@ pub fn run(ops: &[Operation], base: Matrix, out: &mut SvgOut) {
             "W*" => pending_clip = Some(true),
             _ => {}
         }
+    }
+}
+
+fn device_cs(op: &str) -> ColorSpace {
+    match op {
+        "g" | "G" => ColorSpace::Gray,
+        "rg" | "RG" => ColorSpace::Rgb,
+        _ => ColorSpace::Cmyk,
     }
 }
 

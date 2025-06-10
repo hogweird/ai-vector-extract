@@ -74,3 +74,11 @@ fn clip_paths() {
     // Q drops the clip again
     assert!(svg.contains(r##"<path d="M150 50 L190 50 L190 10 L150 10 Z" fill="#000000"/>"##));
 }
+
+#[test]
+fn colour_spaces() {
+    let svg = support::convert("colours", support::pdfgen::colours());
+    let fills: Vec<&str> = svg.split(r#"fill=""#).skip(1).map(|s| &s[..7]).collect();
+    // k black, k cyan, rgb green, iccbased gray, lab white, unknown -> black
+    assert_eq!(fills, ["#000000", "#00ffff", "#00ff00", "#404040", "#ffffff", "#000000"]);
+}

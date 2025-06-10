@@ -2,17 +2,18 @@
 //! Everything is built from scratch, no files from the wild.
 #![allow(dead_code)]
 
-use lopdf::{Document, Object, Stream, dictionary};
+use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 
 pub struct PageSpec {
     pub media: [i64; 4],
     pub crop: Option<[i64; 4]>,
     pub content: String,
+    pub resources: Dictionary,
 }
 
 impl PageSpec {
     pub fn new(media: [i64; 4], content: &str) -> PageSpec {
-        PageSpec { media, crop: None, content: content.to_string() }
+        PageSpec { media, crop: None, content: content.to_string(), resources: Dictionary::new() }
     }
 }
 
@@ -20,35 +21,62 @@ fn arr(v: &[i64]) -> Object {
     Object::Array(v.iter().map(|&x| Object::Integer(x)).collect())
 }
 
-pub fn build(pages: Vec<PageSpec>) -> Vec<u8> {
-    let mut doc = Document::with_version("1.5");
-    let pages_id = doc.new_object_id();
-    let mut kids = vec![];
-    for p in pages {
-        let content_id = doc.add_object(Stream::new(dictionary! {}, p.content.into_bytes()));
+/// Builds a document page by page. Streams have to be indirect objects,
+/// so anything fancy in the resources goes through `add` first.
+pub struct Builder {
+    pub doc: Document,
+    pages_id: ObjectId,
+    kids: Vec<Object>,
+}
+
+impl Builder {
+    pub fn new() -> Builder {
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        Builder { doc, pages_id, kids: vec![] }
+    }
+
+    pub fn add<T: Into<Object>>(&mut self, o: T) -> ObjectId {
+        self.doc.add_object(o)
+    }
+
+    pub fn page(&mut self, p: PageSpec) -> ObjectId {
+        let content_id = self.doc.add_object(Stream::new(dictionary! {}, p.content.into_bytes()));
         let mut page = dictionary! {
             "Type" => "Page",
-            "Parent" => pages_id,
+            "Parent" => self.pages_id,
             "MediaBox" => arr(&p.media),
             "Contents" => content_id,
-            "Resources" => dictionary! {},
+            "Resources" => p.resources,
         };
         if let Some(c) = p.crop {
             page.set("CropBox", arr(&c));
         }
-        let page_id = doc.add_object(page);
-        kids.push(Object::Reference(page_id));
+        let id = self.doc.add_object(page);
+        self.kids.push(Object::Reference(id));
+        id
     }
-    let count = kids.len() as i64;
-    doc.objects.insert(
-        pages_id,
-        Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => count }),
-    );
-    let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
-    doc.trailer.set("Root", catalog);
-    let mut buf = vec![];
-    doc.save_to(&mut buf).unwrap();
-    buf
+
+    pub fn finish(mut self) -> Vec<u8> {
+        let count = self.kids.len() as i64;
+        self.doc.objects.insert(
+            self.pages_id,
+            Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => self.kids, "Count" => count }),
+        );
+        let catalog = self.doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => self.pages_id });
+        self.doc.trailer.set("Root", catalog);
+        let mut buf = vec![];
+        self.doc.save_to(&mut buf).unwrap();
+        buf
+    }
+}
+
+pub fn build(pages: Vec<PageSpec>) -> Vec<u8> {
+    let mut b = Builder::new();
+    for p in pages {
+        b.page(p);
+    }
+    b.finish()
 }
 
 pub fn shapes() -> Vec<u8> {
@@ -127,4 +155,26 @@ pub fn clipping() -> Vec<u8> {
             0 g 150 150 40 40 re f
         ",
     )])
+}
+
+pub fn colours() -> Vec<u8> {
+    let mut p = PageSpec::new(
+        [0, 0, 300, 50],
+        "
+            0 0 0 1 k 0 0 50 50 re f
+            1 0 0 0 k 50 0 50 50 re f
+            /DeviceRGB cs 0 1 0 sc 100 0 50 50 re f
+            /CS0 cs 0.25 scn 150 0 50 50 re f
+            /CS1 cs 100 0 0 scn 200 0 50 50 re f
+            /Nope cs 250 0 50 50 re f
+        ",
+    );
+    let mut b = Builder::new();
+    let icc = b.add(Stream::new(dictionary! { "N" => 1 }, vec![]));
+    let mut cs = Dictionary::new();
+    cs.set("CS0", Object::Array(vec!["ICCBased".into(), icc.into()]));
+    cs.set("CS1", Object::Array(vec!["Lab".into(), dictionary! { "WhitePoint" => vec![0.9505.into(), 1.into(), 1.089.into()] }.into()]));
+    p.resources.set("ColorSpace", cs);
+    b.page(p);
+    b.finish()
 }
