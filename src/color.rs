@@ -26,13 +26,14 @@ pub enum ColorSpace {
     Rgb,
     Cmyk,
     Lab { white: [f64; 3], range: [f64; 4] },
+    Indexed { base: Box<ColorSpace>, hival: usize, lookup: Vec<u8> },
     Pattern,
 }
 
 impl ColorSpace {
     pub fn components(&self) -> usize {
         match self {
-            ColorSpace::Gray => 1,
+            ColorSpace::Gray | ColorSpace::Indexed { .. } => 1,
             ColorSpace::Rgb | ColorSpace::Lab { .. } => 3,
             ColorSpace::Cmyk => 4,
             ColorSpace::Pattern => 0,
@@ -55,6 +56,24 @@ impl ColorSpace {
             ColorSpace::Rgb => [g(0), g(1), g(2)],
             ColorSpace::Cmyk => cmyk_to_rgb(g(0), g(1), g(2), g(3)),
             ColorSpace::Lab { white, .. } => lab_to_rgb(g(0), g(1), g(2), *white),
+            ColorSpace::Indexed { base, hival, lookup } => {
+                let i = (g(0).round().max(0.0) as usize).min(*hival);
+                let n = base.components();
+                let raw = lookup.get(i * n..(i + 1) * n).unwrap_or(&[]);
+                let comps: Vec<f64> = match &**base {
+                    // lookup bytes are scaled over the Lab ranges
+                    ColorSpace::Lab { range, .. } => raw
+                        .iter()
+                        .enumerate()
+                        .map(|(k, &v)| {
+                            let (lo, hi) = if k == 0 { (0.0, 100.0) } else { (range[k * 2 - 2], range[k * 2 - 1]) };
+                            lo + (v as f64 / 255.0) * (hi - lo)
+                        })
+                        .collect(),
+                    _ => raw.iter().map(|&v| v as f64 / 255.0).collect(),
+                };
+                base.to_rgb(&comps)
+            }
             ColorSpace::Pattern => [0.5; 3],
         }
     }
@@ -99,6 +118,16 @@ impl ColorSpace {
                             _ => Some(ColorSpace::Rgb),
                         }
                     }
+                    b"Indexed" | b"I" => {
+                        let base = ColorSpace::resolve(doc, resources, param(1)?)?;
+                        let hival = param(2)?.as_i64().ok()?.clamp(0, 255) as usize;
+                        let lookup = match param(3)? {
+                            Object::String(s, _) => s.clone(),
+                            Object::Stream(s) => s.decompressed_content().unwrap_or_else(|_| s.content.clone()),
+                            _ => return None,
+                        };
+                        Some(ColorSpace::Indexed { base: Box::new(base), hival, lookup })
+                    }
                     b"Pattern" => Some(ColorSpace::Pattern),
                     _ => None,
                 }
@@ -121,6 +150,15 @@ mod tests {
         assert_eq!(cmyk_to_rgb(0.0, 0.0, 0.0, 0.0), [1.0, 1.0, 1.0]);
         assert_eq!(cmyk_to_rgb(0.0, 0.0, 0.0, 1.0), [0.0, 0.0, 0.0]);
         assert_eq!(cmyk_to_rgb(1.0, 0.0, 0.0, 0.0), [0.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn indexed() {
+        let cs = ColorSpace::Indexed { base: Box::new(ColorSpace::Rgb), hival: 1, lookup: vec![255, 0, 0, 0, 0, 255] };
+        assert_eq!(cs.to_rgb(&[0.0]), [1.0, 0.0, 0.0]);
+        assert_eq!(cs.to_rgb(&[1.0]), [0.0, 0.0, 1.0]);
+        // out of range clamps to hival
+        assert_eq!(cs.to_rgb(&[7.0]), [0.0, 0.0, 1.0]);
     }
 
     #[test]
