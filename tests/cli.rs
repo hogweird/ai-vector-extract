@@ -90,7 +90,9 @@ fn layers_become_groups() {
     let svg = support::convert("layers", support::pdfgen::layers());
     assert!(svg.contains(r#"<g id="Background" data-name="Background">"#));
     assert!(svg.contains(r#"<g id="Art___Stuff" data-name="Art &amp; Stuff">"#));
-    assert_eq!(svg.matches("</g>").count(), 2);
+    assert_eq!(svg.matches("</g>").count(), 3);
+    // utf-16 layer name, switched off in /D /OFF
+    assert!(svg.contains(r#"<g id="Gui_" data-name="Guiд" style="display:none">"#));
     // BMC/EMC inside the layer don't close it early
     let art = svg.split(r#"data-name="Art &amp; Stuff">"#).nth(1).unwrap().split("</g>").next().unwrap();
     assert_eq!(art.matches("<path").count(), 3);

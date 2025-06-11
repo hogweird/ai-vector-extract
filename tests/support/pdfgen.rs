@@ -211,11 +211,13 @@ pub fn layers() -> Vec<u8> {
               /Span << /ActualText (x) >> BDC 0 1 0 rg 60 60 10 10 re f EMC
               0 1 0 rg 70 70 10 10 re f
             EMC
+            /OC /MC2 BDC 0 g 0 0 m 200 200 l S EMC
             0 0 1 rg 10 10 20 20 re f
         ",
     );
-    p.resources.set("Properties", dictionary! { "MC0" => bg, "MC1" => art });
+    let hidden = b.add(dictionary! { "Type" => "OCG", "Name" => Object::String(vec![0xfe, 0xff, 0, b'G', 0, b'u', 0, b'i', 0x04, 0x34], lopdf::StringFormat::Hexadecimal) });
+    p.resources.set("Properties", dictionary! { "MC0" => bg, "MC1" => art, "MC2" => hidden });
     b.page(p);
-    b.ocgs(&[(bg, true), (art, true)]);
+    b.ocgs(&[(bg, true), (art, true), (hidden, false)]);
     b.finish()
 }

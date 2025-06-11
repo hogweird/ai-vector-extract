@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fmt::Write;
 
 /// format a coordinate: 3 decimals max, no trailing zeros, no "-0"
@@ -45,6 +46,7 @@ enum Item {
 struct Layer {
     key: (u32, u16),
     name: String,
+    hidden: bool,
     parent: Option<usize>,
     items: Vec<Item>,
 }
@@ -53,13 +55,14 @@ pub struct SvgOut {
     root: Vec<Item>,
     layers: Vec<Layer>,
     open: Vec<usize>,
+    hidden: HashSet<(u32, u16)>,
     defs: String,
     next_id: usize,
 }
 
 impl SvgOut {
-    pub fn new() -> Self {
-        SvgOut { root: vec![], layers: vec![], open: vec![], defs: String::new(), next_id: 0 }
+    pub fn new(hidden: HashSet<(u32, u16)>) -> Self {
+        SvgOut { root: vec![], layers: vec![], open: vec![], hidden, defs: String::new(), next_id: 0 }
     }
 
     fn push(&mut self, it: Item) {
@@ -76,7 +79,8 @@ impl SvgOut {
         let idx = match self.layers.iter().position(|l| l.key == key && l.parent == parent) {
             Some(i) => i,
             None => {
-                self.layers.push(Layer { key, name: name.to_string(), parent, items: vec![] });
+                let hidden = self.hidden.contains(&key);
+                self.layers.push(Layer { key, name: name.to_string(), hidden, parent, items: vec![] });
                 let i = self.layers.len() - 1;
                 self.push(Item::Layer(i));
                 i
@@ -128,7 +132,11 @@ impl SvgOut {
                         id = format!("{}_{}", make_id(&l.name), n);
                     }
                     used_ids.push(id.clone());
-                    writeln!(out, r#"<g id="{}" data-name="{}">"#, id, esc(&l.name)).unwrap();
+                    write!(out, r#"<g id="{}" data-name="{}""#, id, esc(&l.name)).unwrap();
+                    if l.hidden {
+                        out.push_str(r#" style="display:none""#);
+                    }
+                    out.push_str(">\n");
                     self.write_items(&l.items, out, used_ids);
                     out.push_str("</g>\n");
                 }
