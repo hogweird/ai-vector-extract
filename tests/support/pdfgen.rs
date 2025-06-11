@@ -206,7 +206,11 @@ pub fn layers() -> Vec<u8> {
         [0, 0, 200, 200],
         "
             /OC /MC0 BDC 0.9 g 0 0 200 200 re f EMC
-            /OC /MC1 BDC 1 0 0 rg 50 50 100 100 re f EMC
+            /OC /MC1 BDC
+              /Artifact BMC 1 0 0 rg 50 50 100 100 re f EMC
+              /Span << /ActualText (x) >> BDC 0 1 0 rg 60 60 10 10 re f EMC
+              0 1 0 rg 70 70 10 10 re f
+            EMC
             0 0 1 rg 10 10 20 20 re f
         ",
     );

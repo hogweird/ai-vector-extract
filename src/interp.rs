@@ -80,6 +80,8 @@ pub fn run(doc: &Document, resources: Option<&Dictionary>, ops: &[Operation], ba
     let mut path = Path::default();
     // W / W* only take effect after the next painting operator
     let mut pending_clip: Option<bool> = None;
+    // marked content nests; only some of the sequences are layers
+    let mut marks: Vec<bool> = vec![];
 
     for op in ops {
         let a: Vec<f64> = op.operands.iter().map(num).collect();
@@ -163,12 +165,19 @@ pub fn run(doc: &Document, resources: Option<&Dictionary>, ops: &[Operation], ba
                 }
                 path = Path::default();
             }
-            "BDC" => {
-                if let Some((key, name)) = ocg_ref(doc, resources, &op.operands) {
+            "BMC" => marks.push(false),
+            "BDC" => match ocg_ref(doc, resources, &op.operands) {
+                Some((key, name)) => {
                     out.begin_layer(key, &name);
+                    marks.push(true);
+                }
+                None => marks.push(false),
+            },
+            "EMC" => {
+                if marks.pop() == Some(true) {
+                    out.end_layer();
                 }
             }
-            "EMC" => out.end_layer(),
             "W" => pending_clip = Some(false),
             "W*" => pending_clip = Some(true),
             _ => {}

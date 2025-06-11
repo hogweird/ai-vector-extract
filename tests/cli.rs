@@ -91,6 +91,9 @@ fn layers_become_groups() {
     assert!(svg.contains(r#"<g id="Background" data-name="Background">"#));
     assert!(svg.contains(r#"<g id="Art___Stuff" data-name="Art &amp; Stuff">"#));
     assert_eq!(svg.matches("</g>").count(), 2);
+    // BMC/EMC inside the layer don't close it early
+    let art = svg.split(r#"data-name="Art &amp; Stuff">"#).nth(1).unwrap().split("</g>").next().unwrap();
+    assert_eq!(art.matches("<path").count(), 3);
     // the last square is outside any layer
     assert!(svg.trim_end().ends_with("</g>\n<path d=\"M10 190 L30 190 L30 170 L10 170 Z\" fill=\"#0000ff\"/>\n</svg>"));
 }
