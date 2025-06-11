@@ -132,7 +132,8 @@ impl SvgOut {
                         id = format!("{}_{}", make_id(&l.name), n);
                     }
                     used_ids.push(id.clone());
-                    write!(out, r#"<g id="{}" data-name="{}""#, id, esc(&l.name)).unwrap();
+                    // inkscape picks these up as real layers, everything else ignores them
+                    write!(out, r#"<g id="{}" inkscape:groupmode="layer" inkscape:label="{}""#, id, esc(&l.name)).unwrap();
                     if l.hidden {
                         out.push_str(r#" style="display:none""#);
                     }
@@ -148,8 +149,9 @@ impl SvgOut {
         let mut body = String::new();
         self.write_items(&self.root, &mut body, &mut vec![]);
         let defs = if self.defs.is_empty() { String::new() } else { format!("<defs>\n{}</defs>\n", self.defs) };
+        let ns = if self.layers.is_empty() { "" } else { " xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\"" };
         format!(
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\">\n{}{}</svg>\n",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"{ns} width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\">\n{}{}</svg>\n",
             defs,
             body,
             w = num(w),

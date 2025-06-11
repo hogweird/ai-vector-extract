@@ -88,13 +88,14 @@ fn colour_spaces() {
 #[test]
 fn layers_become_groups() {
     let svg = support::convert("layers", support::pdfgen::layers());
-    assert!(svg.contains(r#"<g id="Background" data-name="Background">"#));
-    assert!(svg.contains(r#"<g id="Art___Stuff" data-name="Art &amp; Stuff">"#));
+    assert!(svg.contains(r#"xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape""#));
+    assert!(svg.contains(r#"<g id="Background" inkscape:groupmode="layer" inkscape:label="Background">"#));
+    assert!(svg.contains(r#"<g id="Art___Stuff" inkscape:groupmode="layer" inkscape:label="Art &amp; Stuff">"#));
     assert_eq!(svg.matches("</g>").count(), 3);
     // utf-16 layer name, switched off in /D /OFF
-    assert!(svg.contains(r#"<g id="Gui_" data-name="Guiд" style="display:none">"#));
+    assert!(svg.contains(r#"<g id="Gui_" inkscape:groupmode="layer" inkscape:label="Guiд" style="display:none">"#));
     // BMC/EMC inside the layer don't close it early
-    let art = svg.split(r#"data-name="Art &amp; Stuff">"#).nth(1).unwrap().split("</g>").next().unwrap();
+    let art = svg.split(r#"inkscape:label="Art &amp; Stuff">"#).nth(1).unwrap().split("</g>").next().unwrap();
     assert_eq!(art.matches("<path").count(), 3);
     // the last square is outside any layer
     assert!(svg.trim_end().ends_with("</g>\n<path d=\"M10 190 L30 190 L30 170 L10 170 Z\" fill=\"#0000ff\"/>\n</svg>"));
