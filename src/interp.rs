@@ -163,10 +163,38 @@ pub fn run(doc: &Document, resources: Option<&Dictionary>, ops: &[Operation], ba
                 }
                 path = Path::default();
             }
+            "BDC" => {
+                if let Some((key, name)) = ocg_ref(doc, resources, &op.operands) {
+                    out.begin_layer(key, &name);
+                }
+            }
+            "EMC" => out.end_layer(),
             "W" => pending_clip = Some(false),
             "W*" => pending_clip = Some(true),
             _ => {}
         }
+    }
+}
+
+/// `/OC /MC0 BDC` -> the OCG behind /MC0 in the resources' /Properties
+fn ocg_ref(doc: &Document, resources: Option<&Dictionary>, operands: &[Object]) -> Option<((u32, u16), String)> {
+    if operands.first()?.as_name().ok()? != b"OC" {
+        return None;
+    }
+    let props = resources?.get_deref(b"Properties", doc).ok()?.as_dict().ok()?;
+    let id = props.get(operands.get(1)?.as_name().ok()?).ok()?.as_reference().ok()?;
+    let ocg = doc.get_dictionary(id).ok()?;
+    let name = ocg.get(b"Name").and_then(Object::as_str).map(text_string).unwrap_or_default();
+    Some((id, name))
+}
+
+/// PDF "text string": UTF-16BE with a BOM, otherwise PDFDocEncoding (treated as latin-1)
+pub fn text_string(b: &[u8]) -> String {
+    if b.len() >= 2 && b[0] == 0xfe && b[1] == 0xff {
+        let units: Vec<u16> = b[2..].chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        b.iter().map(|&c| c as char).collect()
     }
 }
 

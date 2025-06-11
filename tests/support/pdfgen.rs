@@ -27,13 +27,24 @@ pub struct Builder {
     pub doc: Document,
     pages_id: ObjectId,
     kids: Vec<Object>,
+    ocprops: Option<Dictionary>,
 }
 
 impl Builder {
     pub fn new() -> Builder {
         let mut doc = Document::with_version("1.5");
         let pages_id = doc.new_object_id();
-        Builder { doc, pages_id, kids: vec![] }
+        Builder { doc, pages_id, kids: vec![], ocprops: None }
+    }
+
+    /// register optional content groups in the catalog, (id, visible)
+    pub fn ocgs(&mut self, groups: &[(ObjectId, bool)]) {
+        let all: Vec<Object> = groups.iter().map(|g| g.0.into()).collect();
+        let off: Vec<Object> = groups.iter().filter(|g| !g.1).map(|g| g.0.into()).collect();
+        self.ocprops = Some(dictionary! {
+            "OCGs" => all.clone(),
+            "D" => dictionary! { "Order" => all, "OFF" => off },
+        });
     }
 
     pub fn add<T: Into<Object>>(&mut self, o: T) -> ObjectId {
@@ -63,7 +74,11 @@ impl Builder {
             self.pages_id,
             Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => self.kids, "Count" => count }),
         );
-        let catalog = self.doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => self.pages_id });
+        let mut catalog = dictionary! { "Type" => "Catalog", "Pages" => self.pages_id };
+        if let Some(oc) = self.ocprops.take() {
+            catalog.set("OCProperties", oc);
+        }
+        let catalog = self.doc.add_object(catalog);
         self.doc.trailer.set("Root", catalog);
         let mut buf = vec![];
         self.doc.save_to(&mut buf).unwrap();
@@ -179,5 +194,24 @@ pub fn colours() -> Vec<u8> {
     cs.set("CS2", Object::Array(vec!["Indexed".into(), "DeviceRGB".into(), 1.into(), palette]));
     p.resources.set("ColorSpace", cs);
     b.page(p);
+    b.finish()
+}
+
+/// Illustrator-style layers: one OCG per layer, content wrapped in /OC BDC .. EMC
+pub fn layers() -> Vec<u8> {
+    let mut b = Builder::new();
+    let bg = b.add(dictionary! { "Type" => "OCG", "Name" => Object::string_literal("Background") });
+    let art = b.add(dictionary! { "Type" => "OCG", "Name" => Object::string_literal("Art & Stuff") });
+    let mut p = PageSpec::new(
+        [0, 0, 200, 200],
+        "
+            /OC /MC0 BDC 0.9 g 0 0 200 200 re f EMC
+            /OC /MC1 BDC 1 0 0 rg 50 50 100 100 re f EMC
+            0 0 1 rg 10 10 20 20 re f
+        ",
+    );
+    p.resources.set("Properties", dictionary! { "MC0" => bg, "MC1" => art });
+    b.page(p);
+    b.ocgs(&[(bg, true), (art, true)]);
     b.finish()
 }
