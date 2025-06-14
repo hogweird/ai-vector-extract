@@ -280,3 +280,12 @@ pub fn placeholder_ai() -> Vec<u8> {
 pub fn postscript_ai() -> Vec<u8> {
     b"%!PS-Adobe-3.0\n%%Creator: Adobe Illustrator(TM) 8.0\n%%BoundingBox: 0 0 100 100\n%%EndComments\n0 0 moveto 100 100 lineto stroke\n%%EOF\n".to_vec()
 }
+
+/// three artboards of different sizes, like a multi-artboard .ai
+pub fn artboards_ai() -> Vec<u8> {
+    let mut b = Builder::new().illustrator(28);
+    b.page(PageSpec::new([0, 0, 400, 300], "1 0 0 rg 50 50 300 200 re f"));
+    b.page(PageSpec::new([0, 0, 100, 100], "0 1 0 rg 0 0 m 100 0 l 50 100 l h f"));
+    b.page(PageSpec::new([0, 0, 1920, 1080], "0 0 1 RG 20 w 100 100 m 1820 980 l S"));
+    b.finish()
+}

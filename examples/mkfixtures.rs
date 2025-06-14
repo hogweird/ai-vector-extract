@@ -18,6 +18,7 @@ fn main() {
         ("colours.pdf", pdfgen::colours()),
         ("layers.pdf", pdfgen::layers()),
         ("layers.ai", pdfgen::layers_ai()),
+        ("artboards.ai", pdfgen::artboards_ai()),
     ];
     for (name, data) in all {
         std::fs::write(out.join(name), data).unwrap();

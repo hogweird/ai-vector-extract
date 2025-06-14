@@ -1,9 +1,10 @@
 use std::path::PathBuf;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use clap::Parser;
 
 /// Extract vector artwork from Illustrator (.ai) and PDF files as SVG.
+/// Every page (Illustrator artboard) becomes its own SVG.
 #[derive(Parser)]
 #[command(name = "aivx", version)]
 struct Args {
@@ -12,30 +13,78 @@ struct Args {
     /// output directory
     #[arg(short, long, default_value = ".")]
     out: PathBuf,
-    /// page to convert (1-based)
-    #[arg(short, long, default_value_t = 1)]
-    page: usize,
+    /// pages/artboards to convert, 1-based: "1", "2-4", "1,3,5-"
+    #[arg(short, long)]
+    pages: Option<String>,
+}
+
+/// "1,3-4,6-" -> 0-based indices
+fn parse_pages(spec: &str, count: usize) -> Result<Vec<usize>> {
+    let mut out = vec![];
+    for part in spec.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let (a, b) = match part.split_once('-') {
+            Some((a, b)) => (a.trim(), b.trim()),
+            None => (part, part),
+        };
+        let a: usize = if a.is_empty() { 1 } else { a.parse().with_context(|| format!("bad page range {part:?}"))? };
+        let b: usize = if b.is_empty() { count } else { b.parse().with_context(|| format!("bad page range {part:?}"))? };
+        if a == 0 || a > b {
+            bail!("bad page range {part:?}");
+        }
+        out.extend((a..=b.min(count)).map(|p| p - 1));
+    }
+    out.dedup();
+    Ok(out)
 }
 
 fn main() -> Result<()> {
     let args = Args::parse();
     let data = std::fs::read(&args.input).with_context(|| format!("reading {}", args.input.display()))?;
     let doc = aivx::Doc::from_bytes(&data).with_context(|| format!("{}", args.input.display()))?;
+    let n = doc.page_count();
     match doc.illustrator() {
         Some(ai) => eprintln!(
-            "{}: Illustrator file (v{}), {} page(s)",
+            "{}: Illustrator file (v{}), {} artboard(s)",
             args.input.display(),
             ai.creator_version.map(|v| v.to_string()).unwrap_or("?".into()),
-            doc.page_count()
+            n
         ),
-        None => eprintln!("{}: pdf, {} page(s)", args.input.display(), doc.page_count()),
+        None => eprintln!("{}: pdf, {} page(s)", args.input.display(), n),
     }
-    let svg = doc.page_svg(args.page.saturating_sub(1))?;
+    let pages = match &args.pages {
+        Some(spec) => parse_pages(spec, n)?,
+        None => (0..n).collect(),
+    };
+    if pages.is_empty() {
+        bail!("nothing to convert");
+    }
 
     std::fs::create_dir_all(&args.out)?;
     let stem = args.input.file_stem().map(|s| s.to_string_lossy()).unwrap_or("out".into());
-    let out = args.out.join(format!("{}.svg", stem));
-    std::fs::write(&out, svg).with_context(|| format!("writing {}", out.display()))?;
-    println!("{}", out.display());
+    let width = n.to_string().len();
+    for p in pages {
+        let svg = doc.page_svg(p).with_context(|| format!("page {}", p + 1))?;
+        let name = if n == 1 { format!("{stem}.svg") } else { format!("{stem}-{:0width$}.svg", p + 1) };
+        let out = args.out.join(name);
+        std::fs::write(&out, svg).with_context(|| format!("writing {}", out.display()))?;
+        println!("{}", out.display());
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_pages;
+
+    #[test]
+    fn page_ranges() {
+        assert_eq!(parse_pages("1", 5).unwrap(), [0]);
+        assert_eq!(parse_pages("2-3,5", 5).unwrap(), [1, 2, 4]);
+        assert_eq!(parse_pages("4-", 5).unwrap(), [3, 4]);
+        assert_eq!(parse_pages("-2", 5).unwrap(), [0, 1]);
+        assert_eq!(parse_pages("3-9", 4).unwrap(), [2, 3]);
+        assert!(parse_pages("0", 5).is_err());
+        assert!(parse_pages("3-1", 5).is_err());
+        assert!(parse_pages("x", 5).is_err());
+    }
 }

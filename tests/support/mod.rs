@@ -20,3 +20,12 @@ pub fn convert(name: &str, pdf: Vec<u8>) -> String {
     assert!(st.success());
     std::fs::read_to_string(output).unwrap()
 }
+
+/// run the binary with extra args, return stdout lines (the written files)
+pub fn run(name: &str, data: Vec<u8>, args: &[&str]) -> Vec<String> {
+    let input = tmp(name);
+    std::fs::write(&input, data).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_aivx")).arg(&input).args(args).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8(out.stdout).unwrap().lines().map(String::from).collect()
+}

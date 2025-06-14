@@ -100,3 +100,18 @@ fn layers_become_groups() {
     // the last square is outside any layer
     assert!(svg.trim_end().ends_with("</g>\n<path d=\"M10 190 L30 190 L30 170 L10 170 Z\" fill=\"#0000ff\"/>\n</svg>"));
 }
+
+#[test]
+fn one_svg_per_artboard() {
+    let dir = support::tmp("artboards-out");
+    let files = support::run("artboards.ai", support::pdfgen::artboards_ai(), &["-o", dir.to_str().unwrap()]);
+    assert_eq!(files.len(), 3);
+    assert!(files[0].ends_with("artboards-1.svg"));
+    assert!(files[2].ends_with("artboards-3.svg"));
+    let third = std::fs::read_to_string(&files[2]).unwrap();
+    assert!(third.contains(r#"viewBox="0 0 1920 1080""#));
+
+    let files = support::run("artboards.ai", support::pdfgen::artboards_ai(), &["-o", dir.to_str().unwrap(), "-p", "2"]);
+    assert_eq!(files.len(), 1);
+    assert!(files[0].ends_with("artboards-2.svg"));
+}
