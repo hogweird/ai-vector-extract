@@ -265,3 +265,18 @@ fn layers_in(mut b: Builder) -> Vec<u8> {
     b.ocgs(&[(bg, true), (art, true), (hidden, false)]);
     b.finish()
 }
+
+/// what Illustrator writes when PDF compatibility is off: a wrapper with one text page
+pub fn placeholder_ai() -> Vec<u8> {
+    let mut b = Builder::new().illustrator(27);
+    b.page(PageSpec::new(
+        [0, 0, 612, 792],
+        "BT /F1 12 Tf 30 750 Td (This is an Illustrator file that was saved without PDF Content.) Tj ET",
+    ));
+    b.finish()
+}
+
+/// pre-PDF .ai files are just PostScript
+pub fn postscript_ai() -> Vec<u8> {
+    b"%!PS-Adobe-3.0\n%%Creator: Adobe Illustrator(TM) 8.0\n%%BoundingBox: 0 0 100 100\n%%EndComments\n0 0 moveto 100 100 lineto stroke\n%%EOF\n".to_vec()
+}

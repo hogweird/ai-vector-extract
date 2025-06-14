@@ -21,8 +21,10 @@ pub use crate::illustrator::IllustratorInfo;
 pub enum Error {
     #[error("pdf: {0}")]
     Pdf(#[from] lopdf::Error),
-    #[error("PostScript-based .ai file (saved without PDF compatibility), can't read those")]
+    #[error("PostScript-based .ai/.eps (Illustrator 8 era or saved as legacy), only PDF-compatible files are supported")]
     PostScript,
+    #[error("this .ai was saved without PDF content, re-save it with \"Create PDF Compatible File\" turned on")]
+    NoPdfContent,
     #[error("page {0} does not exist")]
     NoPage(usize),
 }
@@ -38,13 +40,17 @@ pub struct Doc {
 
 impl Doc {
     pub fn from_bytes(data: &[u8]) -> Result<Doc> {
-        if data.starts_with(b"%!PS-Adobe") {
+        // plain PostScript, or a DOS EPS binary header
+        if data.starts_with(b"%!PS-Adobe") || data.starts_with(&[0xc5, 0xd0, 0xd3, 0xc6]) {
             return Err(Error::PostScript);
         }
         let pdf = Document::load_mem(data)?;
         let pages: Vec<ObjectId> = pdf.get_pages().into_values().collect();
         let hidden = layers::hidden_ocgs(&pdf);
         let ai = illustrator::detect(&pdf, &pages);
+        if ai.is_some() && illustrator::is_placeholder(&pdf, &pages) {
+            return Err(Error::NoPdfContent);
+        }
         Ok(Doc { pdf, pages, hidden, ai })
     }
 

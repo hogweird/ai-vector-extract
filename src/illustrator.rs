@@ -39,3 +39,14 @@ fn meta_version(doc: &Document, private: &Dictionary) -> Option<u32> {
     let line = text.split(['\r', '\n']).find(|l| l.starts_with("%%AI8_CreatorVersion:"))?;
     line.split(':').nth(1)?.trim().split('.').next()?.parse().ok()
 }
+
+/// Without "Create PDF Compatible File" Illustrator still writes a PDF wrapper, but the
+/// only page just says so in text. Everything real is in the private data, which we
+/// can't read.
+pub fn is_placeholder(doc: &Document, pages: &[lopdf::ObjectId]) -> bool {
+    if pages.len() != 1 {
+        return false;
+    }
+    let content = doc.get_page_content(pages[0]).unwrap_or_default();
+    content.len() < 4096 && content.windows(25).any(|w| w.eq_ignore_ascii_case(b"saved without PDF Content"))
+}
