@@ -10,7 +10,16 @@ mod pdfgen;
 fn main() {
     let out = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "target/fixtures".into()));
     std::fs::create_dir_all(&out).unwrap();
-    for (name, data) in [("shapes.pdf", pdfgen::shapes()), ("transforms.pdf", pdfgen::transforms())] {
+    let all = [
+        ("shapes.pdf", pdfgen::shapes()),
+        ("transforms.pdf", pdfgen::transforms()),
+        ("strokes.pdf", pdfgen::strokes()),
+        ("clipping.pdf", pdfgen::clipping()),
+        ("colours.pdf", pdfgen::colours()),
+        ("layers.pdf", pdfgen::layers()),
+        ("layers.ai", pdfgen::layers_ai()),
+    ];
+    for (name, data) in all {
         std::fs::write(out.join(name), data).unwrap();
         println!("{}", out.join(name).display());
     }

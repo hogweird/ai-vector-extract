@@ -28,13 +28,45 @@ pub struct Builder {
     pages_id: ObjectId,
     kids: Vec<Object>,
     ocprops: Option<Dictionary>,
+    /// mimic a PDF-compatible .ai: /PieceInfo /Illustrator on every page
+    illustrator: Option<i64>,
 }
 
 impl Builder {
     pub fn new() -> Builder {
         let mut doc = Document::with_version("1.5");
         let pages_id = doc.new_object_id();
-        Builder { doc, pages_id, kids: vec![], ocprops: None }
+        Builder { doc, pages_id, kids: vec![], ocprops: None, illustrator: None }
+    }
+
+    /// Make the file look like Illustrator saved it with "Create PDF Compatible File".
+    /// The private data is a few lines of made-up PostScript-ish text, real files carry
+    /// the whole native document there (often compressed).
+    pub fn illustrator(mut self, version: i64) -> Builder {
+        self.illustrator = Some(version);
+        self
+    }
+
+    fn piece_info(&mut self, version: i64) -> Dictionary {
+        let meta = format!("%!PS-Adobe-3.0 \r%%Creator: Adobe Illustrator(R) {version}.0\r%%AI8_CreatorVersion: {version}.0.0\r%%For: (fixture) ()\r%%Title: (synthetic.ai)\r%%EndComments\r");
+        let meta = self.doc.add_object(Stream::new(dictionary! {}, meta.into_bytes()));
+        let private = format!("%AI12_CompressedDataNone\r%%AI8_CreatorVersion: {version}.0.0\r%AI9_PrivateDataBegin\r(not real native data)\r%AI9_PrivateDataEnd\r");
+        let private = self.doc.add_object(Stream::new(dictionary! {}, private.into_bytes()));
+        let private_dict = self.doc.add_object(dictionary! {
+            "AIMetaData" => meta,
+            "AIPrivateData1" => private,
+            "ContainerVersion" => 12,
+            "CreatorVersion" => version,
+            "NumBlock" => 1,
+            "RoundtripStreamType" => 1,
+            "RoundtripVersion" => version,
+        });
+        dictionary! {
+            "Illustrator" => dictionary! {
+                "LastModified" => Object::string_literal("D:20250614103000+02'00'"),
+                "Private" => private_dict,
+            }
+        }
     }
 
     /// register optional content groups in the catalog, (id, visible)
@@ -62,6 +94,10 @@ impl Builder {
         };
         if let Some(c) = p.crop {
             page.set("CropBox", arr(&c));
+        }
+        if let Some(v) = self.illustrator {
+            let pi = self.piece_info(v);
+            page.set("PieceInfo", pi);
         }
         let id = self.doc.add_object(page);
         self.kids.push(Object::Reference(id));
@@ -199,7 +235,15 @@ pub fn colours() -> Vec<u8> {
 
 /// Illustrator-style layers: one OCG per layer, content wrapped in /OC BDC .. EMC
 pub fn layers() -> Vec<u8> {
-    let mut b = Builder::new();
+    layers_in(Builder::new())
+}
+
+/// same artwork, saved "by Illustrator"
+pub fn layers_ai() -> Vec<u8> {
+    layers_in(Builder::new().illustrator(24))
+}
+
+fn layers_in(mut b: Builder) -> Vec<u8> {
     let bg = b.add(dictionary! { "Type" => "OCG", "Name" => Object::string_literal("Background") });
     let art = b.add(dictionary! { "Type" => "OCG", "Name" => Object::string_literal("Art & Stuff") });
     let mut p = PageSpec::new(
