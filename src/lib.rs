@@ -2,6 +2,7 @@
 
 mod color;
 pub mod geom;
+mod illustrator;
 mod interp;
 mod layers;
 mod page;
@@ -14,6 +15,7 @@ use lopdf::content::Content;
 use lopdf::{Document, ObjectId};
 
 use crate::geom::Matrix;
+pub use crate::illustrator::IllustratorInfo;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -31,6 +33,7 @@ pub struct Doc {
     pdf: Document,
     pages: Vec<ObjectId>,
     hidden: HashSet<ObjectId>,
+    ai: Option<IllustratorInfo>,
 }
 
 impl Doc {
@@ -39,9 +42,15 @@ impl Doc {
             return Err(Error::PostScript);
         }
         let pdf = Document::load_mem(data)?;
-        let pages = pdf.get_pages().into_values().collect();
+        let pages: Vec<ObjectId> = pdf.get_pages().into_values().collect();
         let hidden = layers::hidden_ocgs(&pdf);
-        Ok(Doc { pdf, pages, hidden })
+        let ai = illustrator::detect(&pdf, &pages);
+        Ok(Doc { pdf, pages, hidden, ai })
+    }
+
+    /// Some(..) if this is a PDF-compatible Illustrator file
+    pub fn illustrator(&self) -> Option<&IllustratorInfo> {
+        self.ai.as_ref()
     }
 
     pub fn page_count(&self) -> usize {

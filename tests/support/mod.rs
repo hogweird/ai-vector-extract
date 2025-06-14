@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 pub mod pdfgen;
 
 use std::path::PathBuf;

@@ -21,6 +21,15 @@ fn main() -> Result<()> {
     let args = Args::parse();
     let data = std::fs::read(&args.input).with_context(|| format!("reading {}", args.input.display()))?;
     let doc = aivx::Doc::from_bytes(&data).with_context(|| format!("{}", args.input.display()))?;
+    match doc.illustrator() {
+        Some(ai) => eprintln!(
+            "{}: Illustrator file (v{}), {} page(s)",
+            args.input.display(),
+            ai.creator_version.map(|v| v.to_string()).unwrap_or("?".into()),
+            doc.page_count()
+        ),
+        None => eprintln!("{}: pdf, {} page(s)", args.input.display(), doc.page_count()),
+    }
     let svg = doc.page_svg(args.page.saturating_sub(1))?;
 
     std::fs::create_dir_all(&args.out)?;
