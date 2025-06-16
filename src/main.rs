@@ -1,7 +1,16 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
-use clap::Parser;
+use clap::{Parser, ValueEnum};
+
+#[derive(Clone, Copy, ValueEnum)]
+enum BoxArg {
+    Media,
+    Crop,
+    Bleed,
+    Trim,
+    Art,
+}
 
 /// Extract vector artwork from Illustrator (.ai) and PDF files as SVG.
 /// Every page (Illustrator artboard) becomes its own SVG.
@@ -16,6 +25,9 @@ struct Args {
     /// pages/artboards to convert, 1-based: "1", "2-4", "1,3,5-"
     #[arg(short, long)]
     pages: Option<String>,
+    /// page box used as the svg viewport
+    #[arg(long = "box", value_enum, default_value = "crop")]
+    page_box: BoxArg,
 }
 
 /// "1,3-4,6-" -> 0-based indices
@@ -59,11 +71,21 @@ fn main() -> Result<()> {
         bail!("nothing to convert");
     }
 
+    let opts = aivx::Options {
+        page_box: match args.page_box {
+            BoxArg::Media => aivx::PageBox::Media,
+            BoxArg::Crop => aivx::PageBox::Crop,
+            BoxArg::Bleed => aivx::PageBox::Bleed,
+            BoxArg::Trim => aivx::PageBox::Trim,
+            BoxArg::Art => aivx::PageBox::Art,
+        },
+    };
+
     std::fs::create_dir_all(&args.out)?;
     let stem = args.input.file_stem().map(|s| s.to_string_lossy()).unwrap_or("out".into());
     let width = n.to_string().len();
     for p in pages {
-        let svg = doc.page_svg(p).with_context(|| format!("page {}", p + 1))?;
+        let svg = doc.render(p, &opts).with_context(|| format!("page {}", p + 1))?;
         let name = if n == 1 { format!("{stem}.svg") } else { format!("{stem}-{:0width$}.svg", p + 1) };
         let out = args.out.join(name);
         std::fs::write(&out, svg).with_context(|| format!("writing {}", out.display()))?;

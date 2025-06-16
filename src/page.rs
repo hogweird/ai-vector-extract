@@ -27,9 +27,24 @@ fn rect(o: Option<&Object>) -> Option<Rect> {
     Some(Rect::new(v[0], v[1], v[2], v[3]))
 }
 
+/// Which page box becomes the SVG viewport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PageBox {
+    Media,
+    #[default]
+    Crop,
+    Bleed,
+    Trim,
+    /// Illustrator puts the artboard bounds here
+    Art,
+}
+
 pub struct PageBoxes {
     pub media: Rect,
     pub crop: Rect,
+    pub bleed: Rect,
+    pub trim: Rect,
+    pub art: Rect,
 }
 
 impl PageBoxes {
@@ -37,6 +52,22 @@ impl PageBoxes {
         let media = rect(inherited(doc, page, b"MediaBox")).unwrap_or(US_LETTER);
         // crop box is clipped to the media box, falls back to it
         let crop = rect(inherited(doc, page, b"CropBox")).and_then(|c| c.intersect(&media)).unwrap_or(media);
-        PageBoxes { media, crop }
+        // the other three are not inheritable and default to the crop box
+        let other = |key: &[u8]| {
+            rect(page.get(key).ok().and_then(|o| doc.dereference(o).ok()).map(|(_, o)| o))
+                .and_then(|r| r.intersect(&crop))
+                .unwrap_or(crop)
+        };
+        PageBoxes { media, crop, bleed: other(b"BleedBox"), trim: other(b"TrimBox"), art: other(b"ArtBox") }
+    }
+
+    pub fn get(&self, which: PageBox) -> Rect {
+        match which {
+            PageBox::Media => self.media,
+            PageBox::Crop => self.crop,
+            PageBox::Bleed => self.bleed,
+            PageBox::Trim => self.trim,
+            PageBox::Art => self.art,
+        }
     }
 }

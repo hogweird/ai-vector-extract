@@ -9,12 +9,23 @@ pub struct PageSpec {
     pub crop: Option<[i64; 4]>,
     pub content: String,
     pub resources: Dictionary,
+    /// anything else for the page dict: ArtBox, TrimBox, Rotate, ...
+    pub extra: Dictionary,
 }
 
 impl PageSpec {
     pub fn new(media: [i64; 4], content: &str) -> PageSpec {
-        PageSpec { media, crop: None, content: content.to_string(), resources: Dictionary::new() }
+        PageSpec { media, crop: None, content: content.to_string(), resources: Dictionary::new(), extra: Dictionary::new() }
     }
+
+    pub fn with(mut self, key: &str, value: impl Into<Object>) -> PageSpec {
+        self.extra.set(key, value);
+        self
+    }
+}
+
+pub fn rect(v: [i64; 4]) -> Object {
+    arr(&v)
 }
 
 fn arr(v: &[i64]) -> Object {
@@ -95,6 +106,7 @@ impl Builder {
         if let Some(c) = p.crop {
             page.set("CropBox", arr(&c));
         }
+        page.extend(&p.extra);
         if let Some(v) = self.illustrator {
             let pi = self.piece_info(v);
             page.set("PieceInfo", pi);
@@ -287,5 +299,17 @@ pub fn artboards_ai() -> Vec<u8> {
     b.page(PageSpec::new([0, 0, 400, 300], "1 0 0 rg 50 50 300 200 re f"));
     b.page(PageSpec::new([0, 0, 100, 100], "0 1 0 rg 0 0 m 100 0 l 50 100 l h f"));
     b.page(PageSpec::new([0, 0, 1920, 1080], "0 0 1 RG 20 w 100 100 m 1820 980 l S"));
+    b.finish()
+}
+
+/// artboard smaller than the page, with bleed and trim around it
+pub fn boxes_ai() -> Vec<u8> {
+    let mut b = Builder::new().illustrator(28);
+    b.page(
+        PageSpec::new([0, 0, 500, 500], "0 0 1 rg 100 100 300 300 re f")
+            .with("BleedBox", rect([40, 40, 460, 460]))
+            .with("TrimBox", rect([50, 50, 450, 450]))
+            .with("ArtBox", rect([100, 100, 400, 400])),
+    );
     b.finish()
 }

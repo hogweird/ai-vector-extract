@@ -16,6 +16,13 @@ use lopdf::{Document, ObjectId};
 
 use crate::geom::Matrix;
 pub use crate::illustrator::IllustratorInfo;
+pub use crate::page::PageBox;
+
+#[derive(Debug, Clone, Default)]
+pub struct Options {
+    /// which page box defines the svg viewport
+    pub page_box: PageBox,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -63,12 +70,16 @@ impl Doc {
         self.pages.len()
     }
 
-    /// Render page `index` (0-based) to an SVG string.
+    /// Render page `index` (0-based) to an SVG string with default options.
     pub fn page_svg(&self, index: usize) -> Result<String> {
+        self.render(index, &Options::default())
+    }
+
+    pub fn render(&self, index: usize, opts: &Options) -> Result<String> {
         let id = *self.pages.get(index).ok_or(Error::NoPage(index))?;
         let page = self.pdf.get_dictionary(id)?;
         let boxes = page::PageBoxes::read(&self.pdf, page);
-        let vb = boxes.crop;
+        let vb = boxes.get(opts.page_box);
         // flip y, origin at top left of the visible box
         let base = Matrix::new(1.0, 0.0, 0.0, -1.0, -vb.x0, vb.y1);
 

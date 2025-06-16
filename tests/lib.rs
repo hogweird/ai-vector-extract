@@ -30,3 +30,21 @@ fn postscript_ai_is_an_error() {
     assert!(matches!(err, aivx::Error::PostScript));
     assert!(err.to_string().contains("PDF-compatible"));
 }
+
+#[test]
+fn page_box_choice() {
+    use aivx::{Options, PageBox};
+    let doc = Doc::from_bytes(&pdfgen::boxes_ai()).unwrap();
+    let vb = |b| {
+        let svg = doc.render(0, &Options { page_box: b, ..Default::default() }).unwrap();
+        svg.split("viewBox=\"").nth(1).unwrap().split('"').next().unwrap().to_string()
+    };
+    assert_eq!(vb(PageBox::Media), "0 0 500 500");
+    assert_eq!(vb(PageBox::Crop), "0 0 500 500");
+    assert_eq!(vb(PageBox::Bleed), "0 0 420 420");
+    assert_eq!(vb(PageBox::Trim), "0 0 400 400");
+    assert_eq!(vb(PageBox::Art), "0 0 300 300");
+    // artwork filling the art box lands at the origin
+    let svg = doc.render(0, &Options { page_box: PageBox::Art }).unwrap();
+    assert!(svg.contains("M0 300 L300 300 L300 0 L0 0 Z"));
+}
