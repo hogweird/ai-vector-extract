@@ -313,3 +313,7 @@ pub fn boxes_ai() -> Vec<u8> {
     );
     b.finish()
 }
+
+pub fn rotated() -> Vec<u8> {
+    build(vec![PageSpec::new([0, 0, 200, 100], "1 0 0 rg 0 0 50 100 re f").with("Rotate", 90)])
+}

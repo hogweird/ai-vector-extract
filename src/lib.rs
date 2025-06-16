@@ -80,14 +80,14 @@ impl Doc {
         let page = self.pdf.get_dictionary(id)?;
         let boxes = page::PageBoxes::read(&self.pdf, page);
         let vb = boxes.get(opts.page_box);
-        // flip y, origin at top left of the visible box
-        let base = Matrix::new(1.0, 0.0, 0.0, -1.0, -vb.x0, vb.y1);
+        let rotate = page::inherited(&self.pdf, page, b"Rotate").and_then(|r| r.as_i64().ok()).unwrap_or(0);
+        let (base, w, h) = page::base_matrix(&vb, rotate);
 
         let raw = self.pdf.get_page_content(id)?;
         let content = Content::decode(&raw)?;
         let resources = page::inherited(&self.pdf, page, b"Resources").and_then(|r| r.as_dict().ok());
         let mut out = svg::SvgOut::new(self.hidden.clone());
         interp::run(&self.pdf, resources, &content.operations, base, &mut out);
-        Ok(out.finish(vb.width(), vb.height()))
+        Ok(out.finish(w, h))
     }
 }
