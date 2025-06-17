@@ -317,3 +317,36 @@ pub fn boxes_ai() -> Vec<u8> {
 pub fn rotated() -> Vec<u8> {
     build(vec![PageSpec::new([0, 0, 200, 100], "1 0 0 rg 0 0 50 100 re f").with("Rotate", 90)])
 }
+
+/// a form drawn twice with different matrices, plus one that draws itself
+pub fn forms() -> Vec<u8> {
+    let mut b = Builder::new();
+    let star = b.add(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Form",
+            "BBox" => rect([0, 0, 20, 20]),
+            "Resources" => dictionary! {},
+        },
+        b"1 0 0 rg 0 0 m 20 0 l 10 20 l h f".to_vec(),
+    ));
+    let looped = b.doc.new_object_id();
+    b.doc.objects.insert(
+        looped,
+        Stream::new(
+            dictionary! {
+                "Type" => "XObject", "Subtype" => "Form",
+                "BBox" => rect([0, 0, 10, 10]),
+                "Resources" => dictionary! { "XObject" => dictionary! { "Me" => looped } },
+            },
+            b"0 0 1 rg 0 0 5 5 re f /Me Do".to_vec(),
+        )
+        .into(),
+    );
+    let mut p = PageSpec::new(
+        [0, 0, 100, 100],
+        "/Fm0 Do q 2 0 0 2 50 50 cm /Fm0 Do Q /Loop Do",
+    );
+    p.resources.set("XObject", dictionary! { "Fm0" => star, "Loop" => looped });
+    b.page(p);
+    b.finish()
+}

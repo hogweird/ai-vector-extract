@@ -56,3 +56,14 @@ fn rotated_page() {
     // left strip of the page becomes the top strip
     assert!(svg.contains("M0 0 L0 50 L100 50 L100 0 Z"));
 }
+
+#[test]
+fn form_xobjects() {
+    let svg = Doc::from_bytes(&pdfgen::forms()).unwrap().page_svg(0).unwrap();
+    assert!(svg.contains(r##"<path d="M0 100 L20 100 L10 80 Z" fill="#ff0000""##));
+    assert!(svg.contains(r##"<path d="M50 50 L90 50 L70 10 Z" fill="#ff0000""##));
+    // the self-referencing form is drawn once, then the loop is cut
+    assert_eq!(svg.matches("#0000ff").count(), 1);
+    // bbox becomes a clip
+    assert!(svg.contains(r#"<clipPath id="c1"><path d="M0 100 L20 100 L20 80 L0 80 Z"/></clipPath>"#));
+}

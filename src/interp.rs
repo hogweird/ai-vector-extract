@@ -1,5 +1,5 @@
-use lopdf::content::Operation;
-use lopdf::{Dictionary, Document, Object};
+use lopdf::content::{Content, Operation};
+use lopdf::{Dictionary, Document, Object, ObjectId};
 
 use crate::color::ColorSpace;
 use crate::geom::Matrix;
@@ -75,7 +75,23 @@ impl GState {
 }
 
 pub fn run(doc: &Document, resources: Option<&Dictionary>, ops: &[Operation], base: Matrix, out: &mut SvgOut) {
-    let mut gs = GState::new(base);
+    let mut it = Interp { doc, out, forms: vec![] };
+    it.run(resources, ops, GState::new(base));
+}
+
+/// nesting limit for form xobjects, real files rarely go past 4-5
+const MAX_FORM_DEPTH: usize = 32;
+
+struct Interp<'a> {
+    doc: &'a Document,
+    out: &'a mut SvgOut,
+    /// form xobjects currently being drawn, to catch loops
+    forms: Vec<ObjectId>,
+}
+
+impl<'a> Interp<'a> {
+fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: GState) {
+    let doc = self.doc;
     let mut stack: Vec<GState> = vec![];
     let mut path = Path::default();
     // W / W* only take effect after the next painting operator
@@ -153,36 +169,81 @@ pub fn run(doc: &Document, resources: Option<&Dictionary>, ops: &[Operation], ba
                 let fill = matches!(o, "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
                 let stroke = matches!(o, "S" | "s" | "B" | "B*" | "b" | "b*");
                 let evenodd = o.ends_with('*');
-                paint(out, &gs, &path, fill, stroke, evenodd);
+                paint(self.out, &gs, &path, fill, stroke, evenodd);
                 if let Some(eo) = pending_clip.take() {
-                    gs.clip = Some(out.clip_path(&path.to_d(), eo, gs.clip.as_deref()));
+                    gs.clip = Some(self.out.clip_path(&path.to_d(), eo, gs.clip.as_deref()));
                 }
                 path = Path::default();
             }
             "n" => {
                 if let Some(eo) = pending_clip.take() {
-                    gs.clip = Some(out.clip_path(&path.to_d(), eo, gs.clip.as_deref()));
+                    gs.clip = Some(self.out.clip_path(&path.to_d(), eo, gs.clip.as_deref()));
                 }
                 path = Path::default();
             }
             "BMC" => marks.push(false),
             "BDC" => match ocg_ref(doc, resources, &op.operands) {
                 Some((key, name)) => {
-                    out.begin_layer(key, &name);
+                    self.out.begin_layer(key, &name);
                     marks.push(true);
                 }
                 None => marks.push(false),
             },
             "EMC" => {
                 if marks.pop() == Some(true) {
-                    out.end_layer();
+                    self.out.end_layer();
                 }
             }
             "W" => pending_clip = Some(false),
             "W*" => pending_clip = Some(true),
+            "Do" => {
+                if let Some(name) = op.operands.first().and_then(|o| o.as_name().ok()) {
+                    self.xobject(resources, name, &gs);
+                }
+            }
             _ => {}
         }
     }
+}
+
+fn xobject(&mut self, resources: Option<&'a Dictionary>, name: &[u8], gs: &GState) {
+    let doc = self.doc;
+    let Some(xobjs) = resources.and_then(|r| r.get_deref(b"XObject", doc).ok()).and_then(|o| o.as_dict().ok()) else {
+        return;
+    };
+    let Ok(id) = xobjs.get(name).and_then(Object::as_reference) else { return };
+    let Ok(stream) = doc.get_object(id).and_then(Object::as_stream) else { return };
+    match stream.dict.get(b"Subtype").and_then(Object::as_name) {
+        Ok(b"Form") => {
+            if self.forms.contains(&id) || self.forms.len() >= MAX_FORM_DEPTH {
+                return;
+            }
+            let mut fgs = gs.clone();
+            if let Ok(m) = stream.dict.get(b"Matrix").and_then(Object::as_array) {
+                if m.len() == 6 {
+                    let v: Vec<f64> = m.iter().map(num).collect();
+                    fgs.ctm = Matrix::new(v[0], v[1], v[2], v[3], v[4], v[5]).then(&fgs.ctm);
+                }
+            }
+            if let Ok(b) = stream.dict.get(b"BBox").and_then(Object::as_array) {
+                if b.len() == 4 {
+                    let v: Vec<f64> = b.iter().map(num).collect();
+                    let mut p = Path::default();
+                    p.rect(&fgs.ctm, v[0], v[1], v[2] - v[0], v[3] - v[1]);
+                    fgs.clip = Some(self.out.clip_path(&p.to_d(), false, fgs.clip.as_deref()));
+                }
+            }
+            // forms without their own resources use the page's (old pdfs do this)
+            let res = stream.dict.get_deref(b"Resources", doc).ok().and_then(|o| o.as_dict().ok()).or(resources);
+            let data = stream.decompressed_content().unwrap_or_else(|_| stream.content.clone());
+            let Ok(content) = Content::decode(&data) else { return };
+            self.forms.push(id);
+            self.run(res, &content.operations, fgs);
+            self.forms.pop();
+        }
+        _ => {}
+    }
+}
 }
 
 /// `/OC /MC0 BDC` -> the OCG behind /MC0 in the resources' /Properties
