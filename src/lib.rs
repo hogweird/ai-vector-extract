@@ -14,7 +14,6 @@ use std::collections::HashSet;
 use lopdf::content::Content;
 use lopdf::{Document, ObjectId};
 
-use crate::geom::Matrix;
 pub use crate::illustrator::IllustratorInfo;
 pub use crate::page::PageBox;
 

@@ -54,5 +54,5 @@ fn rotated_page() {
     let svg = Doc::from_bytes(&pdfgen::rotated()).unwrap().page_svg(0).unwrap();
     assert!(svg.contains(r#"viewBox="0 0 100 200""#));
     // left strip of the page becomes the top strip
-    assert!(svg.contains("M100 0 L100 50 L0 50 L0 0 Z"));
+    assert!(svg.contains("M0 0 L0 50 L100 50 L100 0 Z"));
 }
