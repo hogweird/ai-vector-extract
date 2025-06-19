@@ -350,3 +350,18 @@ pub fn forms() -> Vec<u8> {
     b.page(p);
     b.finish()
 }
+
+pub fn extgstate() -> Vec<u8> {
+    let mut p = PageSpec::new(
+        [0, 0, 100, 100],
+        "/GS0 gs 1 0 0 rg 0 0 1 RG 10 10 80 80 re B /GS1 gs 10 50 m 90 50 l S",
+    );
+    p.resources.set(
+        "ExtGState",
+        dictionary! {
+            "GS0" => dictionary! { "Type" => "ExtGState", "ca" => 0.5, "CA" => 0.25, "LW" => 4 },
+            "GS1" => dictionary! { "LC" => 1, "D" => vec![vec![2.into(), 2.into()].into(), 0.into()] },
+        },
+    );
+    build(vec![p])
+}

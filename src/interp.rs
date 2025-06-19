@@ -27,6 +27,8 @@ struct GState {
     stroke_cs: ColorSpace,
     fill: [f64; 3],
     stroke: [f64; 3],
+    fill_alpha: f64,
+    stroke_alpha: f64,
     clip: Option<String>,
 }
 
@@ -44,6 +46,8 @@ impl GState {
             stroke_cs: ColorSpace::Gray,
             fill: [0.0; 3],
             stroke: [0.0; 3],
+            fill_alpha: 1.0,
+            stroke_alpha: 1.0,
             clip: None,
         }
     }
@@ -52,6 +56,9 @@ impl GState {
         let scale = self.ctm.mean_scale();
         attrs.push(("stroke", hex(self.stroke)));
         attrs.push(("stroke-width", fnum(self.line_width * scale)));
+        if self.stroke_alpha < 1.0 {
+            attrs.push(("stroke-opacity", fnum(self.stroke_alpha)));
+        }
         match self.line_cap {
             1 => attrs.push(("stroke-linecap", "round".into())),
             2 => attrs.push(("stroke-linecap", "square".into())),
@@ -70,6 +77,40 @@ impl GState {
         if !self.dash.is_empty() {
             let d: Vec<String> = self.dash.iter().map(|v| fnum(v * scale)).collect();
             attrs.push(("stroke-dasharray", d.join(" ")));
+        }
+    }
+
+    /// apply an ExtGState dictionary (`/GS0 gs`)
+    fn apply_ext(&mut self, doc: &Document, ext: &Dictionary) {
+        let n = |k: &[u8]| ext.get(k).ok().and_then(|o| match o {
+            Object::Integer(i) => Some(*i as f64),
+            Object::Real(r) => Some(*r as f64),
+            _ => None,
+        });
+        if let Some(v) = n(b"LW") {
+            self.line_width = v;
+        }
+        if let Some(v) = n(b"LC") {
+            self.line_cap = v as i64;
+        }
+        if let Some(v) = n(b"LJ") {
+            self.line_join = v as i64;
+        }
+        if let Some(v) = n(b"ML") {
+            self.miter_limit = v;
+        }
+        if let Some(v) = n(b"CA") {
+            self.stroke_alpha = v.clamp(0.0, 1.0);
+        }
+        if let Some(v) = n(b"ca") {
+            self.fill_alpha = v.clamp(0.0, 1.0);
+        }
+        // /D [[dash] phase]
+        if let Some(d) = ext.get_deref(b"D", doc).ok().and_then(|o| o.as_array().ok()) {
+            if let Some(Ok(arr)) = d.first().map(Object::as_array) {
+                self.dash = arr.iter().map(num).collect();
+                self.dash_phase = d.get(1).map(num).unwrap_or(0.0);
+            }
         }
     }
 }
@@ -196,6 +237,15 @@ fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: 
             }
             "W" => pending_clip = Some(false),
             "W*" => pending_clip = Some(true),
+            "gs" => {
+                let ext = op.operands.first().and_then(|o| o.as_name().ok()).and_then(|name| {
+                    let d = resources?.get_deref(b"ExtGState", doc).ok()?.as_dict().ok()?;
+                    d.get_deref(name, doc).ok()?.as_dict().ok()
+                });
+                if let Some(ext) = ext {
+                    gs.apply_ext(doc, ext);
+                }
+            }
             "Do" => {
                 if let Some(name) = op.operands.first().and_then(|o| o.as_name().ok()) {
                     self.xobject(resources, name, &gs);
@@ -285,6 +335,9 @@ fn paint(out: &mut SvgOut, gs: &GState, path: &Path, fill: bool, stroke: bool, e
         attrs.push(("fill", hex(gs.fill)));
         if evenodd {
             attrs.push(("fill-rule", "evenodd".to_string()));
+        }
+        if gs.fill_alpha < 1.0 {
+            attrs.push(("fill-opacity", fnum(gs.fill_alpha)));
         }
     } else {
         attrs.push(("fill", "none".to_string()));

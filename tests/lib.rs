@@ -67,3 +67,12 @@ fn form_xobjects() {
     // bbox becomes a clip
     assert!(svg.contains(r#"<clipPath id="c1"><path d="M0 100 L20 100 L20 80 L0 80 Z"/></clipPath>"#));
 }
+
+#[test]
+fn ext_gstate() {
+    let svg = Doc::from_bytes(&pdfgen::extgstate()).unwrap().page_svg(0).unwrap();
+    assert!(svg.contains(r#"fill-opacity="0.5""#));
+    assert!(svg.contains(r#"stroke-width="4" stroke-opacity="0.25""#));
+    assert!(svg.contains(r#"stroke-linecap="round""#));
+    assert!(svg.contains(r#"stroke-dasharray="2 2""#));
+}
