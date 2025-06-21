@@ -7,6 +7,8 @@ mod interp;
 mod layers;
 mod page;
 mod path;
+#[allow(dead_code)]
+mod png;
 mod svg;
 
 use std::collections::HashSet;
