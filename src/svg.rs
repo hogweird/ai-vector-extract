@@ -1,11 +1,17 @@
 use std::collections::HashSet;
 use std::fmt::Write;
 
+use crate::geom::Matrix;
+
 /// format a coordinate: 3 decimals max, no trailing zeros, no "-0"
 pub fn num(v: f64) -> String {
     let s = format!("{:.3}", v);
     let s = s.trim_end_matches('0').trim_end_matches('.');
     if s == "-0" { "0".to_string() } else { s.to_string() }
+}
+
+pub fn matrix(m: &Matrix) -> String {
+    format!("matrix({} {} {} {} {} {})", num(m.a), num(m.b), num(m.c), num(m.d), num(m.e), num(m.f))
 }
 
 pub fn hex(c: [f64; 3]) -> String {
@@ -58,11 +64,13 @@ pub struct SvgOut {
     hidden: HashSet<(u32, u16)>,
     defs: String,
     next_id: usize,
+    /// image xobject -> id of its <image> in defs, so repeats are a <use>
+    images: Vec<((u32, u16), String)>,
 }
 
 impl SvgOut {
     pub fn new(hidden: HashSet<(u32, u16)>) -> Self {
-        SvgOut { root: vec![], layers: vec![], open: vec![], hidden, defs: String::new(), next_id: 0 }
+        SvgOut { root: vec![], layers: vec![], open: vec![], hidden, defs: String::new(), next_id: 0, images: vec![] }
     }
 
     fn push(&mut self, it: Item) {
@@ -108,6 +116,35 @@ impl SvgOut {
         }
         self.defs.push_str("/></clipPath>\n");
         id
+    }
+
+    pub fn image_id(&self, key: (u32, u16)) -> Option<String> {
+        self.images.iter().find(|(k, _)| *k == key).map(|(_, id)| id.clone())
+    }
+
+    /// unit-square image in defs, placed later with `use_image`
+    pub fn add_image(&mut self, key: (u32, u16), mime: &str, data: &[u8]) -> String {
+        self.next_id += 1;
+        let id = format!("img{}", self.next_id);
+        writeln!(
+            self.defs,
+            r#"<image id="{}" width="1" height="1" preserveAspectRatio="none" href="data:{};base64,{}"/>"#,
+            id,
+            mime,
+            crate::image::base64(data)
+        )
+        .unwrap();
+        self.images.push((key, id.clone()));
+        id
+    }
+
+    pub fn use_image(&mut self, id: &str, m: &Matrix, clip: Option<&str>) {
+        let mut el = format!(r##"<use href="#{}" transform="{}""##, id, matrix(m));
+        if let Some(c) = clip {
+            write!(el, r#" clip-path="url(#{})""#, c).unwrap();
+        }
+        el.push_str("/>\n");
+        self.push(Item::Raw(el));
     }
 
     pub fn path(&mut self, d: &str, attrs: &[(&str, String)]) {

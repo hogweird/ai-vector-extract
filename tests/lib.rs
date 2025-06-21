@@ -76,3 +76,11 @@ fn ext_gstate() {
     assert!(svg.contains(r#"stroke-linecap="round""#));
     assert!(svg.contains(r#"stroke-dasharray="2 2""#));
 }
+
+#[test]
+fn images_are_embedded_once() {
+    let svg = Doc::from_bytes(&pdfgen::images()).unwrap().page_svg(0).unwrap();
+    assert_eq!(svg.matches("<image ").count(), 2);
+    assert_eq!(svg.matches("data:image/png;base64,iVBORw0KGgo").count(), 2);
+    assert_eq!(svg.matches("<use href=").count(), 3);
+}

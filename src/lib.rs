@@ -3,11 +3,11 @@
 mod color;
 pub mod geom;
 mod illustrator;
+mod image;
 mod interp;
 mod layers;
 mod page;
 mod path;
-#[allow(dead_code)]
 mod png;
 mod svg;
 

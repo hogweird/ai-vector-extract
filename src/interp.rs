@@ -3,6 +3,7 @@ use lopdf::{Dictionary, Document, Object, ObjectId};
 
 use crate::color::ColorSpace;
 use crate::geom::Matrix;
+use crate::image;
 use crate::path::Path;
 use crate::svg::{SvgOut, hex, num as fnum};
 
@@ -290,6 +291,16 @@ fn xobject(&mut self, resources: Option<&'a Dictionary>, name: &[u8], gs: &GStat
             self.forms.push(id);
             self.run(res, &content.operations, fgs);
             self.forms.pop();
+        }
+        Ok(b"Image") => {
+            let img = match self.out.image_id(id) {
+                Some(i) => i,
+                None => match image::decode(doc, resources, stream) {
+                    Some(e) => self.out.add_image(id, e.mime, &e.data),
+                    None => return,
+                },
+            };
+            self.out.use_image(&img, &gs.ctm, gs.clip.as_deref());
         }
         _ => {}
     }

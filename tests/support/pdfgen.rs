@@ -365,3 +365,29 @@ pub fn extgstate() -> Vec<u8> {
     );
     build(vec![p])
 }
+
+/// a 2x2 rgb image and a 3x1 gray one, raw samples
+pub fn images() -> Vec<u8> {
+    let mut b = Builder::new();
+    let rgb = b.add(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image",
+            "Width" => 2, "Height" => 2, "BitsPerComponent" => 8, "ColorSpace" => "DeviceRGB",
+        },
+        vec![255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255],
+    ));
+    let gray = b.add(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image",
+            "Width" => 3, "Height" => 1, "BitsPerComponent" => 8, "ColorSpace" => "DeviceGray",
+        },
+        vec![0, 128, 255],
+    ));
+    let mut p = PageSpec::new(
+        [0, 0, 200, 100],
+        "q 80 0 0 80 10 10 cm /Im0 Do Q q 90 0 0 30 100 60 cm /Im1 Do Q q 40 0 0 40 150 10 cm /Im0 Do Q",
+    );
+    p.resources.set("XObject", dictionary! { "Im0" => rgb, "Im1" => gray });
+    b.page(p);
+    b.finish()
+}
