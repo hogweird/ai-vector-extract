@@ -3,6 +3,7 @@
 use lopdf::{Dictionary, Document, Object, Stream};
 
 use crate::color::ColorSpace;
+use crate::decode;
 use crate::png::{self, ColorType};
 
 pub struct Embedded {
@@ -24,7 +25,7 @@ pub fn decode(doc: &Document, resources: Option<&Dictionary>, s: &Stream) -> Opt
         return None;
     }
     let cs = ColorSpace::resolve(doc, resources, d.get(b"ColorSpace").ok()?)?;
-    let data = if d.has(b"Filter") { s.decompressed_content().ok()? } else { s.content.clone() };
+    let data = decode::decode_all(s, decode::DEFAULT_LIMIT)?;
     let n = cs.components();
     if n == 0 || data.len() < w * h * n {
         return None;

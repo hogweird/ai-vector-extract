@@ -2,6 +2,7 @@ use lopdf::content::{Content, Operation};
 use lopdf::{Dictionary, Document, Object, ObjectId};
 
 use crate::color::ColorSpace;
+use crate::decode;
 use crate::geom::Matrix;
 use crate::image;
 use crate::path::Path;
@@ -286,7 +287,7 @@ fn xobject(&mut self, resources: Option<&'a Dictionary>, name: &[u8], gs: &GStat
             }
             // forms without their own resources use the page's (old pdfs do this)
             let res = stream.dict.get_deref(b"Resources", doc).ok().and_then(|o| o.as_dict().ok()).or(resources);
-            let data = stream.decompressed_content().unwrap_or_else(|_| stream.content.clone());
+            let Some(data) = decode::decode_all(stream, decode::DEFAULT_LIMIT) else { return };
             let Ok(content) = Content::decode(&data) else { return };
             self.forms.push(id);
             self.run(res, &content.operations, fgs);

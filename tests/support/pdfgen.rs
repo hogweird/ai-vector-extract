@@ -366,6 +366,13 @@ pub fn extgstate() -> Vec<u8> {
     build(vec![p])
 }
 
+pub fn deflate(data: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::default());
+    z.write_all(data).unwrap();
+    z.finish().unwrap()
+}
+
 /// a 2x2 rgb image and a 3x1 gray one, raw samples
 pub fn images() -> Vec<u8> {
     let mut b = Builder::new();
@@ -383,11 +390,26 @@ pub fn images() -> Vec<u8> {
         },
         vec![0, 128, 255],
     ));
+    // same 2x2 picture, deflated with the png "up" predictor on every row
+    let rows = [[2u8, 255, 0, 0, 0, 255, 0], [2, 0, 0, 255, 255, 255, 255]];
+    let mut up = rows.concat();
+    for i in 1..7 {
+        up[7 + i] = rows[1][i].wrapping_sub(rows[0][i]);
+    }
+    let flated = b.add(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image",
+            "Width" => 2, "Height" => 2, "BitsPerComponent" => 8, "ColorSpace" => "DeviceRGB",
+            "Filter" => "FlateDecode",
+            "DecodeParms" => dictionary! { "Predictor" => 15, "Colors" => 3, "Columns" => 2 },
+        },
+        deflate(&up),
+    ));
     let mut p = PageSpec::new(
         [0, 0, 200, 100],
-        "q 80 0 0 80 10 10 cm /Im0 Do Q q 90 0 0 30 100 60 cm /Im1 Do Q q 40 0 0 40 150 10 cm /Im0 Do Q",
+        "q 80 0 0 80 10 10 cm /Im0 Do Q q 90 0 0 30 100 60 cm /Im1 Do Q q 40 0 0 40 150 10 cm /Im0 Do Q q 10 0 0 10 0 0 cm /Im2 Do Q",
     );
-    p.resources.set("XObject", dictionary! { "Im0" => rgb, "Im1" => gray });
+    p.resources.set("XObject", dictionary! { "Im0" => rgb, "Im1" => gray, "Im2" => flated });
     b.page(p);
     b.finish()
 }

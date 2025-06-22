@@ -1,6 +1,7 @@
 //! Pull vector artwork out of PDF-compatible Illustrator files (and plain PDFs) as SVG.
 
 mod color;
+mod decode;
 pub mod geom;
 mod illustrator;
 mod image;
@@ -84,7 +85,16 @@ impl Doc {
         let rotate = page::inherited(&self.pdf, page, b"Rotate").and_then(|r| r.as_i64().ok()).unwrap_or(0);
         let (base, w, h) = page::base_matrix(&vb, rotate);
 
-        let raw = self.pdf.get_page_content(id)?;
+        let mut raw = vec![];
+        for cid in self.pdf.get_page_contents(id) {
+            if let Ok(s) = self.pdf.get_object(cid).and_then(lopdf::Object::as_stream) {
+                // a broken content stream shouldn't take the others down with it
+                if let Some(d) = decode::decode_all(s, decode::DEFAULT_LIMIT) {
+                    raw.extend_from_slice(&d);
+                    raw.push(b'\n');
+                }
+            }
+        }
         let content = Content::decode(&raw)?;
         let resources = page::inherited(&self.pdf, page, b"Resources").and_then(|r| r.as_dict().ok());
         let mut out = svg::SvgOut::new(self.hidden.clone());
