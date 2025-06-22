@@ -294,9 +294,11 @@ fn xobject(&mut self, resources: Option<&'a Dictionary>, name: &[u8], gs: &GStat
             self.forms.pop();
         }
         Ok(b"Image") => {
-            let img = match self.out.image_id(id) {
+            // stencil masks take the current fill colour, so no sharing for those
+            let cached = if image::is_stencil(stream) { None } else { self.out.image_id(id) };
+            let img = match cached {
                 Some(i) => i,
-                None => match image::decode(doc, resources, stream) {
+                None => match image::decode(doc, resources, stream, gs.fill) {
                     Some(e) => self.out.add_image(id, e.mime, &e.data),
                     None => return,
                 },

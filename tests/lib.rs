@@ -87,3 +87,34 @@ fn images_are_embedded_once() {
     let pngs: Vec<&str> = svg.split("base64,").skip(1).map(|s| s.split('"').next().unwrap()).collect();
     assert_eq!(pngs[0], pngs[2]);
 }
+
+#[test]
+fn image_variants() {
+    let svg = Doc::from_bytes(&pdfgen::image_masks()).unwrap().page_svg(0).unwrap();
+    assert!(svg.contains("data:image/jpeg;base64,/9j/2Q=="));
+    assert_eq!(svg.matches("data:image/png").count(), 3);
+    // png colour types: rgba for the soft-masked one and the stencil, gray for the 2-bit one
+    let types: Vec<u8> = svg
+        .split("data:image/png;base64,")
+        .skip(1)
+        .map(|s| decode_b64(s.split('"').next().unwrap())[25])
+        .collect();
+    assert_eq!(types, [6, 6, 0]);
+}
+
+fn decode_b64(s: &str) -> Vec<u8> {
+    let val = |c: u8| match c {
+        b'A'..=b'Z' => c - b'A',
+        b'a'..=b'z' => c - b'a' + 26,
+        b'0'..=b'9' => c - b'0' + 52,
+        b'+' => 62,
+        _ => 63,
+    };
+    let mut out = vec![];
+    for chunk in s.as_bytes().chunks(4) {
+        let n = chunk.iter().filter(|&&c| c != b'=').count();
+        let v = chunk.iter().take(n).fold(0u32, |acc, &c| acc << 6 | val(c) as u32) << (6 * (4 - n));
+        out.extend_from_slice(&v.to_be_bytes()[1..n]);
+    }
+    out
+}

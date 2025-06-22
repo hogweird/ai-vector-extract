@@ -413,3 +413,51 @@ pub fn images() -> Vec<u8> {
     b.page(p);
     b.finish()
 }
+
+/// jpeg passthrough (just the header bytes, nobody decodes it here), an image with
+/// a soft mask, a 1-bit stencil mask and a 2-bit gray image with /Decode [1 0]
+pub fn image_masks() -> Vec<u8> {
+    let mut b = Builder::new();
+    let jpeg = b.add(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => 1, "Height" => 1,
+            "BitsPerComponent" => 8, "ColorSpace" => "DeviceRGB", "Filter" => "DCTDecode",
+        },
+        vec![0xff, 0xd8, 0xff, 0xd9],
+    ));
+    let smask = b.add(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => 2, "Height" => 1,
+            "BitsPerComponent" => 8, "ColorSpace" => "DeviceGray",
+        },
+        vec![255, 0],
+    ));
+    let masked = b.add(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => 2, "Height" => 1,
+            "BitsPerComponent" => 8, "ColorSpace" => "DeviceRGB", "SMask" => smask,
+        },
+        vec![255, 0, 0, 0, 0, 255],
+    ));
+    let stencil = b.add(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => 8, "Height" => 2,
+            "ImageMask" => true, "BitsPerComponent" => 1,
+        },
+        vec![0b0101_0101, 0b1010_1010],
+    ));
+    let twobit = b.add(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => 4, "Height" => 1,
+            "BitsPerComponent" => 2, "ColorSpace" => "DeviceGray", "Decode" => vec![1.into(), 0.into()],
+        },
+        vec![0b0001_1011],
+    ));
+    let mut p = PageSpec::new(
+        [0, 0, 100, 100],
+        "q 10 0 0 10 0 0 cm /J Do Q q 10 0 0 10 20 0 cm /M Do Q 1 0 0 rg q 10 0 0 10 40 0 cm /S Do Q q 10 0 0 10 60 0 cm /T Do Q",
+    );
+    p.resources.set("XObject", dictionary! { "J" => jpeg, "M" => masked, "S" => stencil, "T" => twobit });
+    b.page(p);
+    b.finish()
+}
