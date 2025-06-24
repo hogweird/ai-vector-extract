@@ -303,7 +303,11 @@ fn xobject(&mut self, resources: Option<&'a Dictionary>, name: &[u8], gs: &GStat
                     None => return,
                 },
             };
-            self.out.use_image(&img, &gs.ctm, gs.clip.as_deref());
+            eprintln!("image {:?} ctm {:?}", id, gs.ctm);
+            // image space has row 0 at the top of the unit square, svg's <image> too,
+            // but our ctm flips y, so flip the unit square back first
+            let m = Matrix::new(1.0, 0.0, 0.0, -1.0, 0.0, 1.0).then(&gs.ctm);
+            self.out.use_image(&img, &m, gs.clip.as_deref());
         }
         _ => {}
     }

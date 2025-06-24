@@ -118,3 +118,10 @@ fn decode_b64(s: &str) -> Vec<u8> {
     }
     out
 }
+
+#[test]
+fn images_the_right_way_up() {
+    let svg = Doc::from_bytes(&pdfgen::images()).unwrap().page_svg(0).unwrap();
+    // 80 0 0 80 10 10 cm on a 100pt high page: top left at (10, 10), y down
+    assert!(svg.contains(r#"transform="matrix(80 0 0 80 10 10)""#), "{svg}");
+}
