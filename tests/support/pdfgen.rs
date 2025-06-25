@@ -461,3 +461,22 @@ pub fn image_masks() -> Vec<u8> {
     b.page(p);
     b.finish()
 }
+
+fn simple_font(base: &str) -> Dictionary {
+    dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => base, "Encoding" => "WinAnsiEncoding" }
+}
+
+pub fn text() -> Vec<u8> {
+    let mut p = PageSpec::new(
+        [0, 0, 300, 200],
+        "
+            BT /F1 24 Tf 20 150 Td (Hello <world>) Tj 0 -30 Td 0 0 1 rg (second line) Tj ET
+            BT /F2 12 Tf 14 TL 1 0 0 1 20 80 Tm (ABCDEF) Tj T* (caf\\351 \\223quoted\\224) Tj ET
+        ",
+    );
+    p.resources.set(
+        "Font",
+        dictionary! { "F1" => simple_font("Helvetica-Bold"), "F2" => simple_font("ABCDEF+Garamond-Italic") },
+    );
+    build(vec![p])
+}

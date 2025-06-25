@@ -125,3 +125,14 @@ fn images_the_right_way_up() {
     // 80 0 0 80 10 10 cm on a 100pt high page: top left at (10, 10), y down
     assert!(svg.contains(r#"transform="matrix(80 0 0 80 10 10)""#), "{svg}");
 }
+
+#[test]
+fn basic_text() {
+    let svg = Doc::from_bytes(&pdfgen::text()).unwrap().page_svg(0).unwrap();
+    assert!(svg.contains(r##"<text transform="matrix(1 0 0 1 20 50)" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="bold" fill="#000000" xml:space="preserve">Hello &lt;world&gt;</text>"##), "{svg}");
+    assert!(svg.contains(r#"matrix(1 0 0 1 20 80)"#));
+    assert!(svg.contains(r#"font-family="'Garamond', sans-serif" font-size="12" font-style="italic""#));
+    // T* moves down by the leading
+    assert!(svg.contains(r#"<text transform="matrix(1 0 0 1 20 134)""#));
+    assert!(svg.contains(">café “quoted”</text>"));
+}

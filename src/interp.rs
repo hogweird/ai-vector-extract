@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use lopdf::content::{Content, Operation};
 use lopdf::{Dictionary, Document, Object, ObjectId};
 
@@ -6,6 +8,7 @@ use crate::decode;
 use crate::geom::Matrix;
 use crate::image;
 use crate::path::Path;
+use crate::text::{self, Font};
 use crate::svg::{SvgOut, hex, num as fnum};
 
 pub fn num(o: &Object) -> f64 {
@@ -32,6 +35,10 @@ struct GState {
     fill_alpha: f64,
     stroke_alpha: f64,
     clip: Option<String>,
+    // text state
+    font: Option<Rc<Font>>,
+    font_size: f64,
+    leading: f64,
 }
 
 impl GState {
@@ -51,6 +58,9 @@ impl GState {
             fill_alpha: 1.0,
             stroke_alpha: 1.0,
             clip: None,
+            font: None,
+            font_size: 1.0,
+            leading: 0.0,
         }
     }
 
@@ -141,18 +151,21 @@ fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: 
     let mut pending_clip: Option<bool> = None;
     // marked content nests; only some of the sequences are layers
     let mut marks: Vec<bool> = vec![];
+    // text matrix and text line matrix, only meaningful between BT and ET
+    let mut tm = Matrix::IDENTITY;
+    let mut tlm = Matrix::IDENTITY;
 
     for op in ops {
         let a: Vec<f64> = op.operands.iter().map(num).collect();
         let m = gs.ctm;
         // most operators have a fixed arity; skip broken ones instead of panicking
         let need = match op.operator.as_str() {
-            "cm" | "c" => 6,
+            "cm" | "c" | "Tm" => 6,
             "k" | "K" => 4,
             "re" | "v" | "y" => 4,
             "rg" | "RG" => 3,
-            "m" | "l" => 2,
-            "w" | "J" | "j" | "M" | "g" | "G" => 1,
+            "m" | "l" | "Td" | "TD" => 2,
+            "w" | "J" | "j" | "M" | "g" | "G" | "TL" => 1,
             _ => 0,
         };
         if a.len() < need {
@@ -237,6 +250,39 @@ fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: 
                     self.out.end_layer();
                 }
             }
+            "BT" => {
+                tm = Matrix::IDENTITY;
+                tlm = Matrix::IDENTITY;
+            }
+            "ET" => {}
+            "Tf" => {
+                let name = op.operands.first().and_then(|o| o.as_name().ok());
+                if let Some(d) = name.and_then(|n| text::font_dict(doc, resources, n)) {
+                    gs.font = Some(Rc::new(Font::load(doc, d)));
+                }
+                gs.font_size = a.get(1).copied().unwrap_or(gs.font_size);
+            }
+            "TL" => gs.leading = a[0],
+            "Td" | "TD" => {
+                if op.operator == "TD" {
+                    gs.leading = -a[1];
+                }
+                tlm = Matrix::translate(a[0], a[1]).then(&tlm);
+                tm = tlm;
+            }
+            "Tm" => {
+                tlm = Matrix::new(a[0], a[1], a[2], a[3], a[4], a[5]);
+                tm = tlm;
+            }
+            "T*" => {
+                tlm = Matrix::translate(0.0, -gs.leading).then(&tlm);
+                tm = tlm;
+            }
+            "Tj" => {
+                if let Some(Ok(s)) = op.operands.first().map(Object::as_str) {
+                    self.show_text(&gs, &tm, s);
+                }
+            }
             "W" => pending_clip = Some(false),
             "W*" => pending_clip = Some(true),
             "gs" => {
@@ -256,6 +302,28 @@ fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: 
             _ => {}
         }
     }
+}
+
+fn show_text(&mut self, gs: &GState, tm: &Matrix, bytes: &[u8]) {
+    let Some(font) = gs.font.clone() else { return };
+    let text = font.decode(bytes);
+    if text.trim().is_empty() {
+        return;
+    }
+    // glyph space is y-up, svg text is y-down
+    let m = Matrix::scale(1.0, -1.0).then(tm).then(&gs.ctm);
+    let mut attrs = vec![("font-family", font.family.clone()), ("font-size", fnum(gs.font_size))];
+    if font.bold {
+        attrs.push(("font-weight", "bold".into()));
+    }
+    if font.italic {
+        attrs.push(("font-style", "italic".into()));
+    }
+    attrs.push(("fill", hex(gs.fill)));
+    if let Some(c) = &gs.clip {
+        attrs.push(("clip-path", format!("url(#{})", c)));
+    }
+    self.out.text(&text, &m, &attrs);
 }
 
 fn xobject(&mut self, resources: Option<&'a Dictionary>, name: &[u8], gs: &GState) {

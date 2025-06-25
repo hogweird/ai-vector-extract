@@ -147,6 +147,17 @@ impl SvgOut {
         self.push(Item::Raw(el));
     }
 
+    pub fn text(&mut self, text: &str, m: &Matrix, attrs: &[(&str, String)]) {
+        let mut el = format!(r#"<text transform="{}""#, matrix(m));
+        for (k, v) in attrs {
+            write!(el, r#" {}="{}""#, k, esc(v)).unwrap();
+        }
+        // keep runs of spaces, pdf text relies on them
+        write!(el, r#" xml:space="preserve">{}</text>"#, esc(text)).unwrap();
+        el.push('\n');
+        self.push(Item::Raw(el));
+    }
+
     pub fn path(&mut self, d: &str, attrs: &[(&str, String)]) {
         let mut el = format!(r#"<path d="{}""#, d);
         for (k, v) in attrs {

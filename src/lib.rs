@@ -11,6 +11,7 @@ mod page;
 mod path;
 mod png;
 mod svg;
+mod text;
 
 use std::collections::HashSet;
 
