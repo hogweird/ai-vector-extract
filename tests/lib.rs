@@ -136,3 +136,14 @@ fn basic_text() {
     assert!(svg.contains(r#"<text transform="matrix(1 0 0 1 20 134)""#));
     assert!(svg.contains(">café “quoted”</text>"));
 }
+
+#[test]
+fn text_operators() {
+    let svg = Doc::from_bytes(&pdfgen::text()).unwrap().page_svg(0).unwrap();
+    assert!(svg.contains(">Word gap</text>"));
+    // ' moves to the next line
+    assert!(svg.contains(r#"<text transform="matrix(1 0 0 1 200 62)""#), "{svg}");
+    // render mode 1 = stroke only, Tz squeezes x, Ts lifts the baseline
+    assert!(svg.contains(r##"<text transform="matrix(0.5 0 0 1 200 59)" font-family="Helvetica, Arial, sans-serif" font-size="10" font-weight="bold" fill="none" stroke="#000000""##));
+    assert!(!svg.contains("hidden"));
+}

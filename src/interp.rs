@@ -39,6 +39,12 @@ struct GState {
     font: Option<Rc<Font>>,
     font_size: f64,
     leading: f64,
+    char_spacing: f64,
+    word_spacing: f64,
+    /// Tz / 100
+    h_scale: f64,
+    rise: f64,
+    render_mode: i64,
 }
 
 impl GState {
@@ -61,6 +67,11 @@ impl GState {
             font: None,
             font_size: 1.0,
             leading: 0.0,
+            char_spacing: 0.0,
+            word_spacing: 0.0,
+            h_scale: 1.0,
+            rise: 0.0,
+            render_mode: 0,
         }
     }
 
@@ -132,6 +143,12 @@ pub fn run(doc: &Document, resources: Option<&Dictionary>, ops: &[Operation], ba
     it.run(resources, ops, GState::new(base));
 }
 
+enum TextPiece<'s> {
+    Str(&'s [u8]),
+    /// TJ number, thousandths of text space units
+    Adjust(f64),
+}
+
 /// nesting limit for form xobjects, real files rarely go past 4-5
 const MAX_FORM_DEPTH: usize = 32;
 
@@ -165,7 +182,7 @@ fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: 
             "re" | "v" | "y" => 4,
             "rg" | "RG" => 3,
             "m" | "l" | "Td" | "TD" => 2,
-            "w" | "J" | "j" | "M" | "g" | "G" | "TL" => 1,
+            "w" | "J" | "j" | "M" | "g" | "G" | "TL" | "Tc" | "Tw" | "Tz" | "Ts" | "Tr" => 1,
             _ => 0,
         };
         if a.len() < need {
@@ -278,9 +295,34 @@ fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: 
                 tlm = Matrix::translate(0.0, -gs.leading).then(&tlm);
                 tm = tlm;
             }
-            "Tj" => {
-                if let Some(Ok(s)) = op.operands.first().map(Object::as_str) {
-                    self.show_text(&gs, &tm, s);
+            "Tc" => gs.char_spacing = a[0],
+            "Tw" => gs.word_spacing = a[0],
+            "Tz" => gs.h_scale = a[0] / 100.0,
+            "Ts" => gs.rise = a[0],
+            "Tr" => gs.render_mode = a[0] as i64,
+            "Tj" | "'" | "\"" => {
+                if op.operator != "Tj" {
+                    // ' and " move to the next line first; " also sets the spacings
+                    if op.operator == "\"" && a.len() >= 2 {
+                        (gs.word_spacing, gs.char_spacing) = (a[0], a[1]);
+                    }
+                    tlm = Matrix::translate(0.0, -gs.leading).then(&tlm);
+                    tm = tlm;
+                }
+                if let Some(Ok(s)) = op.operands.last().map(Object::as_str) {
+                    self.show_text(&gs, &tm, &[TextPiece::Str(s)]);
+                }
+            }
+            "TJ" => {
+                if let Some(Ok(arr)) = op.operands.first().map(Object::as_array) {
+                    let pieces: Vec<TextPiece> = arr
+                        .iter()
+                        .map(|o| match o {
+                            Object::String(s, _) => TextPiece::Str(s),
+                            o => TextPiece::Adjust(num(o)),
+                        })
+                        .collect();
+                    self.show_text(&gs, &tm, &pieces);
                 }
             }
             "W" => pending_clip = Some(false),
@@ -304,14 +346,23 @@ fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: 
     }
 }
 
-fn show_text(&mut self, gs: &GState, tm: &Matrix, bytes: &[u8]) {
+fn show_text(&mut self, gs: &GState, tm: &Matrix, pieces: &[TextPiece]) {
     let Some(font) = gs.font.clone() else { return };
-    let text = font.decode(bytes);
-    if text.trim().is_empty() {
+    let mut text = String::new();
+    for p in pieces {
+        match p {
+            TextPiece::Str(s) => text.push_str(&font.decode(s)),
+            // a big negative kern in a TJ is usually a word gap
+            TextPiece::Adjust(n) if *n < -250.0 && !text.ends_with(' ') => text.push(' '),
+            TextPiece::Adjust(_) => {}
+        }
+    }
+    // 3 = invisible (OCR layers etc), 7 = clip only
+    if text.trim().is_empty() || gs.render_mode == 3 || gs.render_mode == 7 {
         return;
     }
     // glyph space is y-up, svg text is y-down
-    let m = Matrix::scale(1.0, -1.0).then(tm).then(&gs.ctm);
+    let m = Matrix::new(gs.h_scale, 0.0, 0.0, -1.0, 0.0, gs.rise).then(tm).then(&gs.ctm);
     let mut attrs = vec![("font-family", font.family.clone()), ("font-size", fnum(gs.font_size))];
     if font.bold {
         attrs.push(("font-weight", "bold".into()));
@@ -319,7 +370,24 @@ fn show_text(&mut self, gs: &GState, tm: &Matrix, bytes: &[u8]) {
     if font.italic {
         attrs.push(("font-style", "italic".into()));
     }
-    attrs.push(("fill", hex(gs.fill)));
+    let (fill, stroke) = match gs.render_mode % 4 {
+        1 => (false, true),
+        2 => (true, true),
+        _ => (true, false),
+    };
+    if fill {
+        attrs.push(("fill", hex(gs.fill)));
+        if gs.fill_alpha < 1.0 {
+            attrs.push(("fill-opacity", fnum(gs.fill_alpha)));
+        }
+    } else {
+        attrs.push(("fill", "none".into()));
+    }
+    if stroke {
+        // line width is in text space here, the transform scales it
+        attrs.push(("stroke", hex(gs.stroke)));
+        attrs.push(("stroke-width", fnum(gs.line_width)));
+    }
     if let Some(c) = &gs.clip {
         attrs.push(("clip-path", format!("url(#{})", c)));
     }
