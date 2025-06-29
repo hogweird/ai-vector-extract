@@ -466,6 +466,14 @@ fn simple_font(base: &str) -> Dictionary {
     dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => base, "Encoding" => "WinAnsiEncoding" }
 }
 
+/// every glyph 500 units wide, so advances are easy to check by hand
+fn fixed_width_font(base: &str) -> Dictionary {
+    let mut f = simple_font(base);
+    f.set("FirstChar", 32);
+    f.set("Widths", vec![Object::Integer(500); 95]);
+    f
+}
+
 pub fn text() -> Vec<u8> {
     let mut p = PageSpec::new(
         [0, 0, 300, 200],
@@ -473,11 +481,24 @@ pub fn text() -> Vec<u8> {
             BT /F1 24 Tf 20 150 Td (Hello <world>) Tj 0 -30 Td 0 0 1 rg (second line) Tj ET
             BT /F2 12 Tf 14 TL 1 0 0 1 20 80 Tm (ABCDEF) Tj T* (caf\\351 \\223quoted\\224) Tj ET
             BT /F1 10 Tf 200 150 Td 12 TL [(Wo) 80 (rd) -600 (gap)] TJ (next) ' 1 Tr 50 Tz 3 Ts (outlined) Tj 3 Tr (hidden) Tj ET
+            BT 0 Tr 100 Tz 0 Ts /F3 10 Tf 20 20 Td (abcd) Tj (efg) Tj 2 Tc 4 Tw (h i) Tj [(j) -1000 (k)] TJ (end) Tj ET
+            BT /F4 10 Tf 20 5 Td (\\001\\002) Tj ET
         ",
     );
+    let mut diff = fixed_width_font("Custom");
+    diff.set(
+        "Encoding",
+        dictionary! { "Type" => "Encoding", "Differences" => vec![1.into(), "Euro".into(), "uni2192".into()] },
+    );
+    diff.set("FirstChar", 0);
     p.resources.set(
         "Font",
-        dictionary! { "F1" => simple_font("Helvetica-Bold"), "F2" => simple_font("ABCDEF+Garamond-Italic") },
+        dictionary! {
+            "F1" => simple_font("Helvetica-Bold"),
+            "F2" => simple_font("ABCDEF+Garamond-Italic"),
+            "F3" => fixed_width_font("Mono"),
+            "F4" => diff,
+        },
     );
     build(vec![p])
 }

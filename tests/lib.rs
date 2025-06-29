@@ -143,7 +143,26 @@ fn text_operators() {
     assert!(svg.contains(">Word gap</text>"));
     // ' moves to the next line
     assert!(svg.contains(r#"<text transform="matrix(1 0 0 1 200 62)""#), "{svg}");
-    // render mode 1 = stroke only, Tz squeezes x, Ts lifts the baseline
-    assert!(svg.contains(r##"<text transform="matrix(0.5 0 0 1 200 59)" font-family="Helvetica, Arial, sans-serif" font-size="10" font-weight="bold" fill="none" stroke="#000000""##));
+    // render mode 1 = stroke only, Tz squeezes x, Ts lifts the baseline; it starts after "next"
+    // (no /Widths so 4 glyphs x the 500 unit guess at 10pt)
+    assert!(svg.contains(r##"<text transform="matrix(0.5 0 0 1 220 59)" font-family="Helvetica, Arial, sans-serif" font-size="10" font-weight="bold" fill="none" stroke="#000000""##), "{svg}");
     assert!(!svg.contains("hidden"));
+}
+
+#[test]
+fn text_advances() {
+    let svg = Doc::from_bytes(&pdfgen::text()).unwrap().page_svg(0).unwrap();
+    let x_of = |t: &str| {
+        let el = svg.split("<text ").find(|e| e.contains(&format!(">{t}</text>"))).unwrap();
+        el.split("matrix(1 0 0 1 ").nth(1).unwrap().split(' ').next().unwrap().parse::<f64>().unwrap()
+    };
+    // 500 units at 10pt = 5 per glyph
+    assert_eq!(x_of("abcd"), 20.0);
+    assert_eq!(x_of("efg"), 40.0);
+    assert_eq!(x_of("h i"), 55.0);
+    // 3 glyphs * (5 + 2 Tc) + 4 Tw for the space
+    assert_eq!(x_of("j k"), 80.0);
+    // j (7) + 1000 units of kerning (10) + k (7)
+    assert_eq!(x_of("end"), 104.0);
+    assert!(svg.contains(">€→</text>"));
 }

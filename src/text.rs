@@ -3,11 +3,17 @@
 
 use lopdf::{Dictionary, Document, Object};
 
+use crate::interp::num;
+
 pub struct Font {
     /// css font-family list
     pub family: String,
     pub bold: bool,
     pub italic: bool,
+    encoding: Vec<char>,
+    first_char: usize,
+    widths: Vec<f64>,
+    missing_width: f64,
 }
 
 impl Font {
@@ -36,14 +42,92 @@ impl Font {
             "Courier" | "CourierNew" | "CourierNewPSMT" => "'Courier New', Courier, monospace".to_string(),
             n => format!("'{}', {}", n.replace('\'', ""), generic),
         };
-        Font { family, bold, italic }
+
+        let first_char = dict.get(b"FirstChar").and_then(Object::as_i64).unwrap_or(0).clamp(0, 255) as usize;
+        let widths: Vec<f64> = dict
+            .get_deref(b"Widths", doc)
+            .ok()
+            .and_then(|o| o.as_array().ok())
+            .map(|a| a.iter().map(|w| doc.dereference(w).map(|(_, o)| num(o)).unwrap_or(0.0)).collect())
+            .unwrap_or_default();
+        let descriptor = dict.get_deref(b"FontDescriptor", doc).ok().and_then(|o| o.as_dict().ok());
+        let missing_width = match descriptor.and_then(|d| d.get(b"MissingWidth").ok()).map(num) {
+            Some(w) if w > 0.0 => w,
+            // no metrics at all (base 14 fonts often come without): guess
+            _ if generic == "monospace" => 600.0,
+            _ => 500.0,
+        };
+        Font { family, bold, italic, encoding: encoding(doc, dict), first_char, widths, missing_width }
     }
 
-    /// bytes of a string operand -> text
-    pub fn decode(&self, bytes: &[u8]) -> String {
-        bytes.iter().map(|&b| win_ansi(b)).collect()
+    /// bytes of a string operand -> (char, advance in glyph units/1000, is a space byte)
+    pub fn glyphs<'a>(&'a self, bytes: &'a [u8]) -> impl Iterator<Item = (char, f64, bool)> + 'a {
+        bytes.iter().map(move |&b| {
+            let w = (b as usize).checked_sub(self.first_char).and_then(|i| self.widths.get(i)).copied();
+            (self.encoding[b as usize], w.unwrap_or(self.missing_width), b == 32)
+        })
     }
 }
+
+fn encoding(doc: &Document, font: &Dictionary) -> Vec<char> {
+    let enc = font.get_deref(b"Encoding", doc).ok();
+    let (base, diffs) = match enc {
+        Some(Object::Name(n)) => (n.as_slice(), None),
+        Some(Object::Dictionary(d)) => (
+            d.get(b"BaseEncoding").and_then(Object::as_name).unwrap_or(b"StandardEncoding"),
+            d.get_deref(b"Differences", doc).ok().and_then(|o| o.as_array().ok()),
+        ),
+        _ => (&b"StandardEncoding"[..], None),
+    };
+    let mut table: Vec<char> = (0..=255u8)
+        .map(|b| match base {
+            b"MacRomanEncoding" => mac_roman(b),
+            b"WinAnsiEncoding" => win_ansi(b),
+            _ => standard(b),
+        })
+        .collect();
+    if let Some(diffs) = diffs {
+        let mut code = 0usize;
+        for d in diffs {
+            match d {
+                Object::Integer(i) => code = (*i).clamp(0, 255) as usize,
+                Object::Name(n) => {
+                    if let Some(t) = table.get_mut(code) {
+                        *t = glyph_char(&String::from_utf8_lossy(n)).unwrap_or('\u{fffd}');
+                    }
+                    code += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    table
+}
+
+/// glyph names for WinAnsiEncoding 0x20..=0xff, "" where nothing is mapped.
+/// Used both ways: decoding WinAnsi and resolving /Differences names.
+const WIN_ANSI_NAMES: [&str; 224] = [
+    "space", "exclam", "quotedbl", "numbersign", "dollar", "percent", "ampersand", "quotesingle", "parenleft",
+    "parenright", "asterisk", "plus", "comma", "hyphen", "period", "slash", "zero", "one", "two", "three", "four",
+    "five", "six", "seven", "eight", "nine", "colon", "semicolon", "less", "equal", "greater", "question", "at", "A",
+    "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X",
+    "Y", "Z", "bracketleft", "backslash", "bracketright", "asciicircum", "underscore", "grave", "a", "b", "c", "d",
+    "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z",
+    "braceleft", "bar", "braceright", "asciitilde", "", "Euro", "", "quotesinglbase", "florin", "quotedblbase",
+    "ellipsis", "dagger", "daggerdbl", "circumflex", "perthousand", "Scaron", "guilsinglleft", "OE", "", "Zcaron", "",
+    "", "quoteleft", "quoteright", "quotedblleft", "quotedblright", "bullet", "endash", "emdash", "tilde",
+    "trademark", "scaron", "guilsinglright", "oe", "", "zcaron", "Ydieresis", "space", "exclamdown", "cent",
+    "sterling", "currency", "yen", "brokenbar", "section", "dieresis", "copyright", "ordfeminine", "guillemotleft",
+    "logicalnot", "hyphen", "registered", "macron", "degree", "plusminus", "twosuperior", "threesuperior", "acute",
+    "mu", "paragraph", "periodcentered", "cedilla", "onesuperior", "ordmasculine", "guillemotright", "onequarter",
+    "onehalf", "threequarters", "questiondown", "Agrave", "Aacute", "Acircumflex", "Atilde", "Adieresis", "Aring",
+    "AE", "Ccedilla", "Egrave", "Eacute", "Ecircumflex", "Edieresis", "Igrave", "Iacute", "Icircumflex", "Idieresis",
+    "Eth", "Ntilde", "Ograve", "Oacute", "Ocircumflex", "Otilde", "Odieresis", "multiply", "Oslash", "Ugrave",
+    "Uacute", "Ucircumflex", "Udieresis", "Yacute", "Thorn", "germandbls", "agrave", "aacute", "acircumflex",
+    "atilde", "adieresis", "aring", "ae", "ccedilla", "egrave", "eacute", "ecircumflex", "edieresis", "igrave",
+    "iacute", "icircumflex", "idieresis", "eth", "ntilde", "ograve", "oacute", "ocircumflex", "otilde", "odieresis",
+    "divide", "oslash", "ugrave", "uacute", "ucircumflex", "udieresis", "yacute", "thorn", "ydieresis",
+];
 
 /// WinAnsiEncoding is latin-1 except for 0x80..0x9f
 fn win_ansi(b: u8) -> char {
@@ -57,10 +141,97 @@ fn win_ansi(b: u8) -> char {
     }
 }
 
+/// Adobe StandardEncoding: ascii-ish low half with curly quotes; the high half is
+/// only filled in for the characters that actually turn up in practice.
+fn standard(b: u8) -> char {
+    match b {
+        0x27 => '’',
+        0x60 => '‘',
+        0x20..=0x7e => b as char,
+        0xa1 => '¡',
+        0xa2 => '¢',
+        0xa3 => '£',
+        0xa5 => '¥',
+        0xa7 => '§',
+        0xa9 => '\'',
+        0xaa => '“',
+        0xab => '«',
+        0xae => 'ﬁ',
+        0xaf => 'ﬂ',
+        0xb1 => '–',
+        0xb2 => '†',
+        0xb3 => '‡',
+        0xb7 => '•',
+        0xb9 => '„',
+        0xba => '”',
+        0xbb => '»',
+        0xbc => '…',
+        0xbf => '¿',
+        0xd0 => '—',
+        0xe1 => 'Æ',
+        0xe8 => 'Ł',
+        0xe9 => 'Ø',
+        0xea => 'Œ',
+        0xf1 => 'æ',
+        0xf5 => 'ı',
+        0xf8 => 'ł',
+        0xf9 => 'ø',
+        0xfa => 'œ',
+        0xfb => 'ß',
+        _ => '\u{fffd}',
+    }
+}
+
+fn mac_roman(b: u8) -> char {
+    const HIGH: &str = "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»… ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄€‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ\u{f8ff}ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ";
+    if b < 0x80 { b as char } else { HIGH.chars().nth((b - 0x80) as usize).unwrap_or('\u{fffd}') }
+}
+
+/// glyph name -> unicode, for /Differences
+pub fn glyph_char(name: &str) -> Option<char> {
+    if let Some(i) = WIN_ANSI_NAMES.iter().position(|&n| n == name) {
+        return Some(win_ansi(i as u8 + 0x20));
+    }
+    let extra = match name {
+        "fi" => 'ﬁ',
+        "fl" => 'ﬂ',
+        "minus" => '−',
+        "dotlessi" => 'ı',
+        "Lslash" => 'Ł',
+        "lslash" => 'ł',
+        "nbspace" | "nonbreakingspace" => '\u{a0}',
+        "sfthyphen" | "softhyphen" => '\u{ad}',
+        _ => {
+            // uniXXXX and uXXXX[XX]
+            let hex = name.strip_prefix("uni").or_else(|| name.strip_prefix('u'))?;
+            return u32::from_str_radix(hex.get(..4.max(hex.len().min(6)))?, 16).ok().and_then(char::from_u32);
+        }
+    };
+    Some(extra)
+}
+
 pub fn font_dict<'a>(doc: &'a Document, resources: Option<&'a Dictionary>, name: &[u8]) -> Option<&'a Dictionary> {
     let fonts = resources?.get_deref(b"Font", doc).ok()?.as_dict().ok()?;
     match fonts.get_deref(name, doc).ok()? {
         Object::Dictionary(d) => Some(d),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tables() {
+        assert_eq!(mac_roman(0x80), 'Ä');
+        assert_eq!(mac_roman(0xff), 'ˇ');
+        assert_eq!(win_ansi(0x93), '“');
+        assert_eq!(standard(b'\''), '’');
+        assert_eq!(glyph_char("eacute"), Some('é'));
+        assert_eq!(glyph_char("Euro"), Some('€'));
+        assert_eq!(glyph_char("uni2192"), Some('→'));
+        assert_eq!(glyph_char("u1F600"), Some('😀'));
+        assert_eq!(glyph_char("nonsense"), None);
     }
 }

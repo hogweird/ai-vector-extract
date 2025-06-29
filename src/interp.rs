@@ -310,7 +310,8 @@ fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: 
                     tm = tlm;
                 }
                 if let Some(Ok(s)) = op.operands.last().map(Object::as_str) {
-                    self.show_text(&gs, &tm, &[TextPiece::Str(s)]);
+                    let tx = self.show_text(&gs, &tm, &[TextPiece::Str(s)]);
+                    tm = Matrix::translate(tx, 0.0).then(&tm);
                 }
             }
             "TJ" => {
@@ -322,7 +323,8 @@ fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: 
                             o => TextPiece::Adjust(num(o)),
                         })
                         .collect();
-                    self.show_text(&gs, &tm, &pieces);
+                    let tx = self.show_text(&gs, &tm, &pieces);
+                    tm = Matrix::translate(tx, 0.0).then(&tm);
                 }
             }
             "W" => pending_clip = Some(false),
@@ -346,20 +348,31 @@ fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: 
     }
 }
 
-fn show_text(&mut self, gs: &GState, tm: &Matrix, pieces: &[TextPiece]) {
-    let Some(font) = gs.font.clone() else { return };
+/// Emit one <text> for a show operator, returns the horizontal advance in text space.
+fn show_text(&mut self, gs: &GState, tm: &Matrix, pieces: &[TextPiece]) -> f64 {
+    let Some(font) = gs.font.clone() else { return 0.0 };
     let mut text = String::new();
+    let mut tx = 0.0;
     for p in pieces {
         match p {
-            TextPiece::Str(s) => text.push_str(&font.decode(s)),
-            // a big negative kern in a TJ is usually a word gap
-            TextPiece::Adjust(n) if *n < -250.0 && !text.ends_with(' ') => text.push(' '),
-            TextPiece::Adjust(_) => {}
+            TextPiece::Str(s) => {
+                for (ch, w, space) in font.glyphs(s) {
+                    text.push(ch);
+                    tx += (w / 1000.0 * gs.font_size + gs.char_spacing + if space { gs.word_spacing } else { 0.0 }) * gs.h_scale;
+                }
+            }
+            TextPiece::Adjust(n) => {
+                // a big negative kern in a TJ is usually a word gap
+                if *n < -250.0 && !text.ends_with(' ') {
+                    text.push(' ');
+                }
+                tx -= n / 1000.0 * gs.font_size * gs.h_scale;
+            }
         }
     }
     // 3 = invisible (OCR layers etc), 7 = clip only
     if text.trim().is_empty() || gs.render_mode == 3 || gs.render_mode == 7 {
-        return;
+        return tx;
     }
     // glyph space is y-up, svg text is y-down
     let m = Matrix::new(gs.h_scale, 0.0, 0.0, -1.0, 0.0, gs.rise).then(tm).then(&gs.ctm);
@@ -392,6 +405,7 @@ fn show_text(&mut self, gs: &GState, tm: &Matrix, pieces: &[TextPiece]) {
         attrs.push(("clip-path", format!("url(#{})", c)));
     }
     self.out.text(&text, &m, &attrs);
+    tx
 }
 
 fn xobject(&mut self, resources: Option<&'a Dictionary>, name: &[u8], gs: &GState) {
