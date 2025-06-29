@@ -12,6 +12,18 @@ pub enum DecodeError {
     Corrupt(&'static str),
 }
 
+impl std::fmt::Display for DecodeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            DecodeError::TooLarge => write!(f, "stream too large after decoding"),
+            DecodeError::Unsupported(n) => write!(f, "unsupported filter {}", n),
+            DecodeError::Corrupt(what) => write!(f, "corrupt {} data", what),
+        }
+    }
+}
+
+impl std::error::Error for DecodeError {}
+
 pub const DEFAULT_LIMIT: usize = 256 << 20;
 
 fn filters(s: &Stream) -> Vec<(Vec<u8>, Option<&Dictionary>)> {
