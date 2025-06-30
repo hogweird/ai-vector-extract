@@ -33,6 +33,9 @@ struct GState {
     stroke_cs: ColorSpace,
     fill: [f64; 3],
     stroke: [f64; 3],
+    /// gradient id when filling/stroking with a shading pattern
+    fill_paint: Option<String>,
+    stroke_paint: Option<String>,
     fill_alpha: f64,
     stroke_alpha: f64,
     clip: Option<String>,
@@ -62,6 +65,8 @@ impl GState {
             stroke_cs: ColorSpace::Gray,
             fill: [0.0; 3],
             stroke: [0.0; 3],
+            fill_paint: None,
+            stroke_paint: None,
             fill_alpha: 1.0,
             stroke_alpha: 1.0,
             clip: None,
@@ -78,7 +83,7 @@ impl GState {
 
     fn stroke_attrs(&self, attrs: &mut Vec<(&'static str, String)>) {
         let scale = self.ctm.mean_scale();
-        attrs.push(("stroke", hex(self.stroke)));
+        attrs.push(("stroke", self.stroke_paint()));
         attrs.push(("stroke-width", fnum(self.line_width * scale)));
         if self.stroke_alpha < 1.0 {
             attrs.push(("stroke-opacity", fnum(self.stroke_alpha)));
@@ -101,6 +106,20 @@ impl GState {
         if !self.dash.is_empty() {
             let d: Vec<String> = self.dash.iter().map(|v| fnum(v * scale)).collect();
             attrs.push(("stroke-dasharray", d.join(" ")));
+        }
+    }
+
+    fn fill_paint(&self) -> String {
+        match &self.fill_paint {
+            Some(id) => format!("url(#{})", id),
+            None => hex(self.fill),
+        }
+    }
+
+    fn stroke_paint(&self) -> String {
+        match &self.stroke_paint {
+            Some(id) => format!("url(#{})", id),
+            None => hex(self.stroke),
         }
     }
 
@@ -172,6 +191,8 @@ struct Interp<'a> {
 impl<'a> Interp<'a> {
 fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: GState) {
     let doc = self.doc;
+    // patterns live in the coordinate system the content stream started in
+    let pattern_base = gs.ctm;
     let mut stack: Vec<GState> = vec![];
     let mut path = Path::default();
     // W / W* only take effect after the next painting operator
@@ -219,10 +240,12 @@ fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: 
             "g" | "rg" | "k" => {
                 gs.fill_cs = device_cs(&op.operator);
                 gs.fill = gs.fill_cs.to_rgb(&a);
+                gs.fill_paint = None;
             }
             "G" | "RG" | "K" => {
                 gs.stroke_cs = device_cs(&op.operator);
                 gs.stroke = gs.stroke_cs.to_rgb(&a);
+                gs.stroke_paint = None;
             }
             "cs" | "CS" => {
                 let cs = op.operands.first().and_then(|o| ColorSpace::resolve(doc, resources, o));
@@ -230,13 +253,28 @@ fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: 
                 let cs = cs.unwrap_or(ColorSpace::Gray);
                 let c = cs.to_rgb(&cs.initial());
                 if op.operator == "cs" {
-                    (gs.fill_cs, gs.fill) = (cs, c);
+                    (gs.fill_cs, gs.fill, gs.fill_paint) = (cs, c, None);
                 } else {
-                    (gs.stroke_cs, gs.stroke) = (cs, c);
+                    (gs.stroke_cs, gs.stroke, gs.stroke_paint) = (cs, c, None);
                 }
             }
-            "sc" | "scn" => gs.fill = gs.fill_cs.to_rgb(&a),
-            "SC" | "SCN" => gs.stroke = gs.stroke_cs.to_rgb(&a),
+            "sc" | "scn" | "SC" | "SCN" => {
+                let fill = op.operator.starts_with('s');
+                let cs = if fill { &gs.fill_cs } else { &gs.stroke_cs };
+                let (rgb, paint) = if *cs == ColorSpace::Pattern {
+                    let name = op.operands.last().and_then(|o| o.as_name().ok());
+                    // tiling patterns aren't supported, they end up flat grey
+                    let paint = name.and_then(|n| self.pattern(resources, n, &pattern_base));
+                    ([0.5; 3], paint)
+                } else {
+                    (cs.to_rgb(&a), None)
+                };
+                if fill {
+                    (gs.fill, gs.fill_paint) = (rgb, paint);
+                } else {
+                    (gs.stroke, gs.stroke_paint) = (rgb, paint);
+                }
+            }
             "m" => path.move_to(&m, a[0], a[1]),
             "l" => path.line_to(&m, a[0], a[1]),
             "c" => path.curve_to(&m, [a[0], a[1], a[2], a[3], a[4], a[5]]),
@@ -415,7 +453,7 @@ fn show_text(&mut self, gs: &GState, tm: &Matrix, pieces: &[TextPiece]) -> f64 {
         _ => (true, false),
     };
     if fill {
-        attrs.push(("fill", hex(gs.fill)));
+        attrs.push(("fill", gs.fill_paint()));
         if gs.fill_alpha < 1.0 {
             attrs.push(("fill-opacity", fnum(gs.fill_alpha)));
         }
@@ -424,7 +462,7 @@ fn show_text(&mut self, gs: &GState, tm: &Matrix, pieces: &[TextPiece]) -> f64 {
     }
     if stroke {
         // line width is in text space here, the transform scales it
-        attrs.push(("stroke", hex(gs.stroke)));
+        attrs.push(("stroke", gs.stroke_paint()));
         attrs.push(("stroke-width", fnum(gs.line_width)));
     }
     if let Some(c) = &gs.clip {
@@ -432,6 +470,29 @@ fn show_text(&mut self, gs: &GState, tm: &Matrix, pieces: &[TextPiece]) -> f64 {
     }
     self.out.text(&text, &m, &attrs);
     tx
+}
+
+/// shading pattern -> gradient id
+fn pattern(&mut self, resources: Option<&'a Dictionary>, name: &[u8], base: &Matrix) -> Option<String> {
+    let doc = self.doc;
+    let pats = resources?.get_deref(b"Pattern", doc).ok()?.as_dict().ok()?;
+    let pat = match pats.get_deref(name, doc).ok()? {
+        Object::Dictionary(d) => d,
+        Object::Stream(s) => &s.dict,
+        _ => return None,
+    };
+    if pat.get(b"PatternType").and_then(Object::as_i64).ok()? != 2 {
+        return None;
+    }
+    let g = shading::parse(doc, resources, pat.get(b"Shading").ok()?)?;
+    let m = match pat.get(b"Matrix").and_then(Object::as_array) {
+        Ok(v) if v.len() == 6 => {
+            let v: Vec<f64> = v.iter().map(num).collect();
+            Matrix::new(v[0], v[1], v[2], v[3], v[4], v[5])
+        }
+        _ => Matrix::IDENTITY,
+    };
+    Some(self.out.gradient(&g, &m.then(base)))
 }
 
 fn xobject(&mut self, resources: Option<&'a Dictionary>, name: &[u8], gs: &GState) {
@@ -525,7 +586,7 @@ fn paint(out: &mut SvgOut, gs: &GState, path: &Path, fill: bool, stroke: bool, e
     }
     let mut attrs = vec![];
     if fill {
-        attrs.push(("fill", hex(gs.fill)));
+        attrs.push(("fill", gs.fill_paint()));
         if evenodd {
             attrs.push(("fill-rule", "evenodd".to_string()));
         }

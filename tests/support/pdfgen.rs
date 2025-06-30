@@ -515,7 +515,17 @@ pub fn shadings() -> Vec<u8> {
         "Coords" => vec![150.into(), 50.into(), 5.into(), 150.into(), 50.into(), 40.into()],
         "Function" => dictionary! { "FunctionType" => 2, "Domain" => vec![0.into(), 1.into()], "C0" => vec![1.into()], "C1" => vec![0.into()], "N" => 1 },
     };
-    let mut p = PageSpec::new([0, 0, 200, 100], "q 0 0 100 100 re W n /Sh0 sh Q q 100 0 100 100 re W n /Sh1 sh Q");
+    let pattern = dictionary! {
+        "PatternType" => 2, "Shading" => axial.clone(),
+        "Matrix" => vec![1.into(), 0.into(), 0.into(), 1.into(), 50.into(), 0.into()],
+    };
+    let mut p = PageSpec::new(
+        [0, 0, 200, 100],
+        "q 0 0 100 100 re W n /Sh0 sh Q q 100 0 100 100 re W n /Sh1 sh Q
+         /Pattern cs /P0 scn 10 10 30 30 re f 0 g 50 10 30 30 re f
+         /Pattern CS /P0 SCN 5 w 0 95 m 200 95 l S",
+    );
     p.resources.set("Shading", dictionary! { "Sh0" => axial, "Sh1" => radial });
+    p.resources.set("Pattern", dictionary! { "P0" => pattern });
     build(vec![p])
 }

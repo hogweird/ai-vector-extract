@@ -180,3 +180,14 @@ fn radial_shading() {
     // no Extend -> transparent stops outside
     assert!(svg.contains(r##"<radialGradient id="g4" gradientUnits="userSpaceOnUse" cx="150" cy="50" r="40" fx="150" fy="50" fr="5" gradientTransform="matrix(1 0 0 -1 0 100)"><stop offset="0" stop-color="#ffffff" stop-opacity="0"/><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#000000"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></radialGradient>"##), "{svg}");
 }
+
+#[test]
+fn shading_patterns() {
+    let svg = Doc::from_bytes(&pdfgen::shadings()).unwrap().page_svg(0).unwrap();
+    // pattern matrix shifts by 50, then the page flip
+    assert!(svg.contains(r#"x1="0" y1="0" x2="100" y2="0" gradientTransform="matrix(1 0 0 -1 50 100)""#), "{svg}");
+    assert!(svg.contains(r#"<path d="M10 90 L40 90 L40 60 L10 60 Z" fill="url(#g5)"/>"#));
+    // a plain colour afterwards replaces the pattern
+    assert!(svg.contains(r##"<path d="M50 90 L80 90 L80 60 L50 60 Z" fill="#000000"/>"##));
+    assert!(svg.contains(r#"stroke="url(#g6)" stroke-width="5""#));
+}
