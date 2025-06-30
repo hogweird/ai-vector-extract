@@ -510,7 +510,12 @@ pub fn shadings() -> Vec<u8> {
         "Coords" => vec![0.into(), 0.into(), 100.into(), 0.into()],
         "Function" => red_blue, "Extend" => vec![true.into(), true.into()],
     };
-    let mut p = PageSpec::new([0, 0, 200, 100], "q 0 0 100 100 re W n /Sh0 sh Q");
-    p.resources.set("Shading", dictionary! { "Sh0" => axial });
+    let radial = dictionary! {
+        "ShadingType" => 3, "ColorSpace" => "DeviceGray",
+        "Coords" => vec![150.into(), 50.into(), 5.into(), 150.into(), 50.into(), 40.into()],
+        "Function" => dictionary! { "FunctionType" => 2, "Domain" => vec![0.into(), 1.into()], "C0" => vec![1.into()], "C1" => vec![0.into()], "N" => 1 },
+    };
+    let mut p = PageSpec::new([0, 0, 200, 100], "q 0 0 100 100 re W n /Sh0 sh Q q 100 0 100 100 re W n /Sh1 sh Q");
+    p.resources.set("Shading", dictionary! { "Sh0" => axial, "Sh1" => radial });
     build(vec![p])
 }

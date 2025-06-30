@@ -173,3 +173,10 @@ fn axial_shading() {
     assert!(svg.contains(r##"<linearGradient id="g2" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="0" gradientTransform="matrix(1 0 0 -1 0 100)"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient>"##), "{svg}");
     assert!(svg.contains(r#"<path d="M0 0 H200 V100 H0 Z" fill="url(#g2)" clip-path="url(#c1)"/>"#));
 }
+
+#[test]
+fn radial_shading() {
+    let svg = Doc::from_bytes(&pdfgen::shadings()).unwrap().page_svg(0).unwrap();
+    // no Extend -> transparent stops outside
+    assert!(svg.contains(r##"<radialGradient id="g4" gradientUnits="userSpaceOnUse" cx="150" cy="50" r="40" fx="150" fy="50" fr="5" gradientTransform="matrix(1 0 0 -1 0 100)"><stop offset="0" stop-color="#ffffff" stop-opacity="0"/><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#000000"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></radialGradient>"##), "{svg}");
+}

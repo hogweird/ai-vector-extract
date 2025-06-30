@@ -134,6 +134,24 @@ impl SvgOut {
                 num(y1),
                 matrix(m)
             ),
+            // svg: (cx, cy, r) is the end circle, (fx, fy, fr) the focal/start circle
+            Geometry::Radial { x0, y0, r0, x1, y1, r1 } => {
+                write!(
+                    self.defs,
+                    r#"<radialGradient id="{}" gradientUnits="userSpaceOnUse" cx="{}" cy="{}" r="{}" fx="{}" fy="{}""#,
+                    id,
+                    num(x1),
+                    num(y1),
+                    num(r1),
+                    num(x0),
+                    num(y0)
+                )
+                .unwrap();
+                if r0 > 0.0 {
+                    write!(self.defs, r#" fr="{}""#, num(r0)).unwrap();
+                }
+                write!(self.defs, r#" gradientTransform="{}">"#, matrix(m))
+            }
         }
         .unwrap();
         // no Extend: svg always pads, so pad with transparent past the ends
@@ -155,6 +173,7 @@ impl SvgOut {
         }
         self.defs.push_str(match g.geometry {
             Geometry::Axial { .. } => "</linearGradient>\n",
+            Geometry::Radial { .. } => "</radialGradient>\n",
         });
         id
     }
