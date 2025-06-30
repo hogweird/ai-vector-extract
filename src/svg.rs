@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::fmt::Write;
 
 use crate::geom::Matrix;
+use crate::shading::{Geometry, Gradient};
 
 /// format a coordinate: 3 decimals max, no trailing zeros, no "-0"
 pub fn num(v: f64) -> String {
@@ -115,6 +116,46 @@ impl SvgOut {
             self.defs.push_str(r#" clip-rule="evenodd""#);
         }
         self.defs.push_str("/></clipPath>\n");
+        id
+    }
+
+    /// gradient in defs, coordinates in shading space mapped through `m`
+    pub fn gradient(&mut self, g: &Gradient, m: &Matrix) -> String {
+        self.next_id += 1;
+        let id = format!("g{}", self.next_id);
+        match g.geometry {
+            Geometry::Axial { x0, y0, x1, y1 } => write!(
+                self.defs,
+                r#"<linearGradient id="{}" gradientUnits="userSpaceOnUse" x1="{}" y1="{}" x2="{}" y2="{}" gradientTransform="{}">"#,
+                id,
+                num(x0),
+                num(y0),
+                num(x1),
+                num(y1),
+                matrix(m)
+            ),
+        }
+        .unwrap();
+        // no Extend: svg always pads, so pad with transparent past the ends
+        let stop = |defs: &mut String, off: f64, c: [f64; 3], op: f64| {
+            write!(defs, r#"<stop offset="{}" stop-color="{}""#, num(off), hex(c)).unwrap();
+            if op < 1.0 {
+                defs.push_str(r#" stop-opacity="0""#);
+            }
+            defs.push_str("/>");
+        };
+        if let (false, Some(&(off, c))) = (g.extend[0], g.stops.first()) {
+            stop(&mut self.defs, off, c, 0.0);
+        }
+        for &(off, c) in &g.stops {
+            stop(&mut self.defs, off, c, 1.0);
+        }
+        if let (false, Some(&(off, c))) = (g.extend[1], g.stops.last()) {
+            stop(&mut self.defs, off, c, 0.0);
+        }
+        self.defs.push_str(match g.geometry {
+            Geometry::Axial { .. } => "</linearGradient>\n",
+        });
         id
     }
 

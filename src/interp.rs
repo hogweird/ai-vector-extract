@@ -8,6 +8,7 @@ use crate::decode;
 use crate::geom::Matrix;
 use crate::image;
 use crate::path::Path;
+use crate::shading;
 use crate::text::{self, Font};
 use crate::svg::{SvgOut, hex, num as fnum};
 
@@ -138,8 +139,15 @@ impl GState {
     }
 }
 
-pub fn run(doc: &Document, resources: Option<&Dictionary>, ops: &[Operation], base: Matrix, out: &mut SvgOut) {
-    let mut it = Interp { doc, out, forms: vec![] };
+pub fn run(
+    doc: &Document,
+    resources: Option<&Dictionary>,
+    ops: &[Operation],
+    base: Matrix,
+    size: (f64, f64),
+    out: &mut SvgOut,
+) {
+    let mut it = Interp { doc, out, forms: vec![], size };
     it.run(resources, ops, GState::new(base));
 }
 
@@ -157,6 +165,8 @@ struct Interp<'a> {
     out: &'a mut SvgOut,
     /// form xobjects currently being drawn, to catch loops
     forms: Vec<ObjectId>,
+    /// output size, `sh` paints all of it (minus the clip)
+    size: (f64, f64),
 }
 
 impl<'a> Interp<'a> {
@@ -336,6 +346,22 @@ fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: 
                 });
                 if let Some(ext) = ext {
                     gs.apply_ext(doc, ext);
+                }
+            }
+            "sh" => {
+                let sh = op.operands.first().and_then(|o| o.as_name().ok()).and_then(|name| {
+                    let d = resources?.get_deref(b"Shading", doc).ok()?.as_dict().ok()?;
+                    shading::parse(doc, resources, d.get(name).ok()?)
+                });
+                if let Some(g) = sh {
+                    // shading space is the current user space
+                    let id = self.out.gradient(&g, &gs.ctm);
+                    let (w, h) = self.size;
+                    let mut attrs = vec![("fill", format!("url(#{})", id))];
+                    if let Some(c) = &gs.clip {
+                        attrs.push(("clip-path", format!("url(#{})", c)));
+                    }
+                    self.out.path(&format!("M0 0 H{} V{} H0 Z", fnum(w), fnum(h)), &attrs);
                 }
             }
             "Do" => {

@@ -2,6 +2,7 @@
 
 mod color;
 mod decode;
+mod function;
 pub mod geom;
 mod illustrator;
 mod image;
@@ -10,6 +11,7 @@ mod layers;
 mod page;
 mod path;
 mod png;
+mod shading;
 mod svg;
 mod text;
 
@@ -99,7 +101,7 @@ impl Doc {
         let content = Content::decode(&raw)?;
         let resources = page::inherited(&self.pdf, page, b"Resources").and_then(|r| r.as_dict().ok());
         let mut out = svg::SvgOut::new(self.hidden.clone());
-        interp::run(&self.pdf, resources, &content.operations, base, &mut out);
+        interp::run(&self.pdf, resources, &content.operations, base, (w, h), &mut out);
         Ok(out.finish(w, h))
     }
 }

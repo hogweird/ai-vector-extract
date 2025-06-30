@@ -502,3 +502,15 @@ pub fn text() -> Vec<u8> {
     );
     build(vec![p])
 }
+
+pub fn shadings() -> Vec<u8> {
+    let red_blue = dictionary! { "FunctionType" => 2, "Domain" => vec![0.into(), 1.into()], "C0" => vec![1.into(), 0.into(), 0.into()], "C1" => vec![0.into(), 0.into(), 1.into()], "N" => 1 };
+    let axial = dictionary! {
+        "ShadingType" => 2, "ColorSpace" => "DeviceRGB",
+        "Coords" => vec![0.into(), 0.into(), 100.into(), 0.into()],
+        "Function" => red_blue, "Extend" => vec![true.into(), true.into()],
+    };
+    let mut p = PageSpec::new([0, 0, 200, 100], "q 0 0 100 100 re W n /Sh0 sh Q");
+    p.resources.set("Shading", dictionary! { "Sh0" => axial });
+    build(vec![p])
+}
