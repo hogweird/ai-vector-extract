@@ -7,7 +7,7 @@ pub mod geom;
 mod illustrator;
 mod image;
 mod interp;
-mod layers;
+pub mod layers;
 mod page;
 mod path;
 mod png;
@@ -21,7 +21,20 @@ use lopdf::content::Content;
 use lopdf::{Document, ObjectId};
 
 pub use crate::illustrator::IllustratorInfo;
+pub use crate::geom::Rect;
+pub use crate::layers::LayerInfo;
 pub use crate::page::PageBox;
+
+/// Summary of one page / artboard. Boxes are in PDF points, untransformed.
+#[derive(Debug, Clone)]
+pub struct PageInfo {
+    pub media: Rect,
+    pub crop: Rect,
+    pub bleed: Rect,
+    pub trim: Rect,
+    pub art: Rect,
+    pub rotate: i64,
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct Options {
@@ -73,6 +86,22 @@ impl Doc {
 
     pub fn page_count(&self) -> usize {
         self.pages.len()
+    }
+
+    pub fn pages(&self) -> Vec<PageInfo> {
+        self.pages
+            .iter()
+            .filter_map(|id| self.pdf.get_dictionary(*id).ok())
+            .map(|page| {
+                let b = page::PageBoxes::read(&self.pdf, page);
+                let rotate = page::inherited(&self.pdf, page, b"Rotate").and_then(|r| r.as_i64().ok()).unwrap_or(0);
+                PageInfo { media: b.media, crop: b.crop, bleed: b.bleed, trim: b.trim, art: b.art, rotate }
+            })
+            .collect()
+    }
+
+    pub fn layers(&self) -> Vec<LayerInfo> {
+        layers::list(&self.pdf, &self.hidden)
     }
 
     /// Render page `index` (0-based) to an SVG string with default options.

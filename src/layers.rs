@@ -27,3 +27,29 @@ pub fn hidden_ocgs(doc: &Document) -> HashSet<ObjectId> {
     hidden.extend(refs(d.get(b"OFF").ok()));
     hidden
 }
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayerInfo {
+    pub name: String,
+    pub visible: bool,
+}
+
+/// All layers declared in the catalog, in /OCGs order.
+pub fn list(doc: &Document, hidden: &HashSet<ObjectId>) -> Vec<LayerInfo> {
+    let ocgs = doc
+        .catalog()
+        .ok()
+        .and_then(|c| c.get_deref(b"OCProperties", doc).ok())
+        .and_then(|o| o.as_dict().ok())
+        .and_then(|p| p.get_deref(b"OCGs", doc).ok())
+        .and_then(|o| o.as_array().ok());
+    let Some(ocgs) = ocgs else { return vec![] };
+    ocgs.iter()
+        .filter_map(|o| o.as_reference().ok())
+        .filter_map(|id| {
+            let d = doc.get_dictionary(id).ok()?;
+            let name = d.get(b"Name").and_then(Object::as_str).map(crate::interp::text_string).unwrap_or_default();
+            Some(LayerInfo { name, visible: !hidden.contains(&id) })
+        })
+        .collect()
+}

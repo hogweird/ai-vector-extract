@@ -115,3 +115,12 @@ fn one_svg_per_artboard() {
     assert_eq!(files.len(), 1);
     assert!(files[0].ends_with("artboards-2.svg"));
 }
+
+#[test]
+fn info_output() {
+    let out = support::run("info.ai", support::pdfgen::layers_ai(), &["--info"]);
+    assert_eq!(out[0], "kind:      Illustrator (creator version 24)");
+    assert!(out.contains(&"layers:    3".to_string()));
+    assert!(out.iter().any(|l| l.contains("Art & Stuff")));
+    assert!(out.iter().any(|l| l.ends_with("(hidden)")));
+}

@@ -28,6 +28,45 @@ struct Args {
     /// page box used as the svg viewport
     #[arg(long = "box", value_enum, default_value = "crop")]
     page_box: BoxArg,
+    /// print what's in the file (artboards, boxes, layers) and exit
+    #[arg(long)]
+    info: bool,
+}
+
+fn fmt_rect(r: &aivx::Rect) -> String {
+    format!("{} x {} @ {},{}", r.width(), r.height(), r.x0, r.y0)
+}
+
+fn print_info(doc: &aivx::Doc) {
+    match doc.illustrator() {
+        Some(ai) => println!(
+            "kind:      Illustrator (creator version {})",
+            ai.creator_version.map(|v| v.to_string()).unwrap_or("?".into())
+        ),
+        None => println!("kind:      PDF"),
+    }
+    let pages = doc.pages();
+    println!("artboards: {}", pages.len());
+    for (i, p) in pages.iter().enumerate() {
+        println!("  {:>3}  crop {}", i + 1, fmt_rect(&p.crop));
+        if p.media != p.crop {
+            println!("       media {}", fmt_rect(&p.media));
+        }
+        if p.art != p.crop {
+            println!("       art {}", fmt_rect(&p.art));
+        }
+        if p.trim != p.crop {
+            println!("       trim {}", fmt_rect(&p.trim));
+        }
+        if p.rotate != 0 {
+            println!("       rotated {}", p.rotate);
+        }
+    }
+    let layers = doc.layers();
+    println!("layers:    {}", layers.len());
+    for l in layers {
+        println!("       {}{}", l.name, if l.visible { "" } else { "  (hidden)" });
+    }
 }
 
 /// "1,3-4,6-" -> 0-based indices
@@ -53,6 +92,10 @@ fn main() -> Result<()> {
     let args = Args::parse();
     let data = std::fs::read(&args.input).with_context(|| format!("reading {}", args.input.display()))?;
     let doc = aivx::Doc::from_bytes(&data).with_context(|| format!("{}", args.input.display()))?;
+    if args.info {
+        print_info(&doc);
+        return Ok(());
+    }
     let n = doc.page_count();
     match doc.illustrator() {
         Some(ai) => eprintln!(
