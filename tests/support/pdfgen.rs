@@ -529,3 +529,29 @@ pub fn shadings() -> Vec<u8> {
     p.resources.set("Pattern", dictionary! { "P0" => pattern });
     build(vec![p])
 }
+
+/// red -> green -> blue through a stitching function, and a squared gray ramp
+pub fn stitched_shading() -> Vec<u8> {
+    let f = |c0: [i64; 3], c1: [i64; 3]| {
+        let v = |c: [i64; 3]| c.iter().map(|&x| Object::Integer(x)).collect::<Vec<_>>();
+        dictionary! { "FunctionType" => 2, "Domain" => vec![0.into(), 1.into()], "C0" => v(c0), "C1" => v(c1), "N" => 1 }
+    };
+    let stitch = dictionary! {
+        "FunctionType" => 3, "Domain" => vec![0.into(), 1.into()],
+        "Functions" => vec![f([1, 0, 0], [0, 1, 0]).into(), f([0, 1, 0], [0, 0, 1]).into()],
+        "Bounds" => vec![0.25.into()],
+        "Encode" => vec![0.into(), 1.into(), 0.into(), 1.into()],
+    };
+    let rgb = dictionary! {
+        "ShadingType" => 2, "ColorSpace" => "DeviceRGB", "Extend" => vec![true.into(), true.into()],
+        "Coords" => vec![0.into(), 0.into(), 100.into(), 0.into()], "Function" => stitch,
+    };
+    let squared = dictionary! {
+        "ShadingType" => 2, "ColorSpace" => "DeviceGray", "Extend" => vec![true.into(), true.into()],
+        "Coords" => vec![0.into(), 0.into(), 100.into(), 0.into()],
+        "Function" => dictionary! { "FunctionType" => 2, "Domain" => vec![0.into(), 1.into()], "C0" => vec![0.into()], "C1" => vec![1.into()], "N" => 2 },
+    };
+    let mut p = PageSpec::new([0, 0, 100, 100], "/A sh /B sh");
+    p.resources.set("Shading", dictionary! { "A" => rgb, "B" => squared });
+    build(vec![p])
+}

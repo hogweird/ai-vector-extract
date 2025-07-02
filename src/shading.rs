@@ -58,6 +58,35 @@ pub fn parse(doc: &Document, resources: Option<&lopdf::Dictionary>, obj: &Object
         .filter(|a| a.len() >= 2)
         .map(|a| [a[0].as_bool().unwrap_or(false), a[1].as_bool().unwrap_or(false)])
         .unwrap_or([false, false]);
-    let stops = vec![(0.0, cs.to_rgb(&func.eval(t0))), (1.0, cs.to_rgb(&func.eval(t1)))];
+    let stops = stops(&func, &cs, t0, t1);
     Some(Gradient { geometry, stops, extend })
+}
+
+/// Sample the function into gradient stops: the ends, the stitching bounds and,
+/// for anything non-linear, a grid in between. Then drop stops that the
+/// neighbours already interpolate to within a shade.
+fn stops(func: &Function, cs: &ColorSpace, t0: f64, t1: f64) -> Vec<(f64, [f64; 3])> {
+    let span = t1 - t0;
+    let mut ts: Vec<f64> = vec![0.0, 1.0];
+    if span != 0.0 {
+        ts.extend(func.breaks().iter().map(|b| (b - t0) / span).filter(|o| *o > 0.0 && *o < 1.0));
+    }
+    if !func.is_linear() {
+        ts.extend((1..32).map(|i| i as f64 / 32.0));
+    }
+    ts.sort_by(|a, b| a.total_cmp(b));
+    ts.dedup();
+    let all: Vec<(f64, [f64; 3])> = ts.iter().map(|&o| (o, cs.to_rgb(&func.eval(t0 + o * span)))).collect();
+
+    let mut out = vec![all[0]];
+    for i in 1..all.len() - 1 {
+        let (a, b, c) = (out.last().unwrap(), all[i], all[i + 1]);
+        let f = (b.0 - a.0) / (c.0 - a.0);
+        let lerp_ok = (0..3).all(|k| (a.1[k] + f * (c.1[k] - a.1[k]) - b.1[k]).abs() < 0.5 / 255.0);
+        if !lerp_ok {
+            out.push(b);
+        }
+    }
+    out.push(*all.last().unwrap());
+    out
 }

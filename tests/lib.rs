@@ -191,3 +191,13 @@ fn shading_patterns() {
     assert!(svg.contains(r##"<path d="M50 90 L80 90 L80 60 L50 60 Z" fill="#000000"/>"##));
     assert!(svg.contains(r#"stroke="url(#g6)" stroke-width="5""#));
 }
+
+#[test]
+fn stitched_and_curved_gradients() {
+    let svg = Doc::from_bytes(&pdfgen::stitched_shading()).unwrap().page_svg(0).unwrap();
+    let grads: Vec<&str> = svg.split("<linearGradient").skip(1).collect();
+    assert!(grads[0].contains(r##"<stop offset="0" stop-color="#ff0000"/><stop offset="0.25" stop-color="#00ff00"/><stop offset="1" stop-color="#0000ff"/></linearGradient>"##), "{}", grads[0]);
+    // x^2 needs more than two stops, but not all 33
+    let n = grads[1].matches("<stop").count();
+    assert!(n > 4 && n < 33, "{n}");
+}
