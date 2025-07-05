@@ -45,7 +45,7 @@ fn page_box_choice() {
     assert_eq!(vb(PageBox::Trim), "0 0 400 400");
     assert_eq!(vb(PageBox::Art), "0 0 300 300");
     // artwork filling the art box lands at the origin
-    let svg = doc.render(0, &Options { page_box: PageBox::Art }).unwrap();
+    let svg = doc.render(0, &Options { page_box: PageBox::Art, ..Default::default() }).unwrap();
     assert!(svg.contains("M0 300 L300 300 L300 0 L0 0 Z"));
 }
 
@@ -200,4 +200,18 @@ fn stitched_and_curved_gradients() {
     // x^2 needs more than two stops, but not all 33
     let n = grads[1].matches("<stop").count();
     assert!(n > 4 && n < 33, "{n}");
+}
+
+#[test]
+fn limits() {
+    use aivx::{Limits, Options};
+    let doc = Doc::from_bytes(&pdfgen::painting()).unwrap();
+    let tight = Options { limits: Limits { max_ops: 10, ..Default::default() }, ..Default::default() };
+    assert!(matches!(doc.render(0, &tight), Err(aivx::Error::Limit(_))));
+
+    // a big image is dropped, the rest of the page still renders
+    let doc = Doc::from_bytes(&pdfgen::images()).unwrap();
+    let small = Options { limits: Limits { max_image_pixels: 3, ..Default::default() }, ..Default::default() };
+    let svg = doc.render(0, &small).unwrap();
+    assert_eq!(svg.matches("<image ").count(), 1);
 }

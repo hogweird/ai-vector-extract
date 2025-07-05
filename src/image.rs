@@ -4,6 +4,7 @@ use lopdf::{Dictionary, Document, Object, Stream};
 
 use crate::color::ColorSpace;
 use crate::decode;
+use crate::Limits;
 use crate::png::{self, ColorType};
 
 pub struct Embedded {
@@ -65,12 +66,15 @@ fn nums(d: &Dictionary, k: &[u8]) -> Option<Vec<f64>> {
 }
 
 /// Grayscale soft mask, resampled (nearest) to w x h if it has another size.
-fn soft_mask(doc: &Document, s: &Stream, w: usize, h: usize) -> Option<Vec<u8>> {
+fn soft_mask(doc: &Document, s: &Stream, w: usize, h: usize, limits: &Limits) -> Option<Vec<u8>> {
     let d = &s.dict;
     let (mw, mh) = (int(d, b"Width")? as usize, int(d, b"Height")? as usize);
     let bpc = int(d, b"BitsPerComponent").unwrap_or(8) as usize;
     let _ = doc;
-    let data = decode::decode_all(s, decode::DEFAULT_LIMIT)?;
+    if mw.saturating_mul(mh) > limits.max_image_pixels {
+        return None;
+    }
+    let data = decode::decode_all(s, limits.max_stream)?;
     let mut m = unpack(&data, mw, mh, 1, bpc)?;
     if bpc != 8 {
         scale(&mut m, 1, bpc, nums(d, b"Decode"));
@@ -89,14 +93,20 @@ fn soft_mask(doc: &Document, s: &Stream, w: usize, h: usize) -> Option<Vec<u8>> 
 
 /// Decode an image XObject. JPEGs pass straight through, everything else
 /// becomes a PNG. `fill` is the current fill colour, used by stencil masks.
-pub fn decode(doc: &Document, resources: Option<&Dictionary>, s: &Stream, fill: [f64; 3]) -> Option<Embedded> {
+pub fn decode(
+    doc: &Document,
+    resources: Option<&Dictionary>,
+    s: &Stream,
+    fill: [f64; 3],
+    limits: &Limits,
+) -> Option<Embedded> {
     let d = &s.dict;
-    let w = int(d, b"Width")? as usize;
-    let h = int(d, b"Height")? as usize;
-    if w == 0 || h == 0 {
+    let w = int(d, b"Width")?.max(0) as usize;
+    let h = int(d, b"Height")?.max(0) as usize;
+    if w == 0 || h == 0 || w.saturating_mul(h) > limits.max_image_pixels {
         return None;
     }
-    let (data, codec) = decode::decode(s, decode::DEFAULT_LIMIT).ok()?;
+    let (data, codec) = decode::decode(s, limits.max_stream).ok()?;
     match codec.as_deref() {
         None => {}
         // the browser can decode these for us; soft masks get lost though
@@ -151,7 +161,7 @@ pub fn decode(doc: &Document, resources: Option<&Dictionary>, s: &Stream, fill: 
         .get_deref(b"SMask", doc)
         .ok()
         .and_then(|o| o.as_stream().ok())
-        .and_then(|m| soft_mask(doc, m, w, h))
+        .and_then(|m| soft_mask(doc, m, w, h, limits))
         .or_else(|| color_key(d, &samples, n));
     let (ct, px) = match alpha {
         Some(a) => {

@@ -122,6 +122,7 @@ fn main() -> Result<()> {
             BoxArg::Trim => aivx::PageBox::Trim,
             BoxArg::Art => aivx::PageBox::Art,
         },
+        ..Default::default()
     };
 
     std::fs::create_dir_all(&args.out)?;

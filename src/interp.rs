@@ -5,6 +5,7 @@ use lopdf::{Dictionary, Document, Object, ObjectId};
 
 use crate::color::ColorSpace;
 use crate::decode;
+use crate::{Error, Limits};
 use crate::geom::Matrix;
 use crate::image;
 use crate::path::Path;
@@ -164,10 +165,15 @@ pub fn run(
     ops: &[Operation],
     base: Matrix,
     size: (f64, f64),
+    limits: Limits,
     out: &mut SvgOut,
-) {
-    let mut it = Interp { doc, out, forms: vec![], size };
+) -> Result<(), Error> {
+    let mut it = Interp { doc, out, forms: vec![], size, limits, ops_left: limits.max_ops };
     it.run(resources, ops, GState::new(base));
+    if it.ops_left == 0 {
+        return Err(Error::Limit("too many content stream operators"));
+    }
+    Ok(())
 }
 
 enum TextPiece<'s> {
@@ -176,9 +182,6 @@ enum TextPiece<'s> {
     Adjust(f64),
 }
 
-/// nesting limit for form xobjects, real files rarely go past 4-5
-const MAX_FORM_DEPTH: usize = 32;
-
 struct Interp<'a> {
     doc: &'a Document,
     out: &'a mut SvgOut,
@@ -186,6 +189,9 @@ struct Interp<'a> {
     forms: Vec<ObjectId>,
     /// output size, `sh` paints all of it (minus the clip)
     size: (f64, f64),
+    limits: Limits,
+    /// counts down per operator, across forms too
+    ops_left: usize,
 }
 
 impl<'a> Interp<'a> {
@@ -204,6 +210,10 @@ fn run(&mut self, resources: Option<&'a Dictionary>, ops: &[Operation], mut gs: 
     let mut tlm = Matrix::IDENTITY;
 
     for op in ops {
+        if self.ops_left == 0 {
+            return;
+        }
+        self.ops_left -= 1;
         let a: Vec<f64> = op.operands.iter().map(num).collect();
         let m = gs.ctm;
         // most operators have a fixed arity; skip broken ones instead of panicking
@@ -504,7 +514,7 @@ fn xobject(&mut self, resources: Option<&'a Dictionary>, name: &[u8], gs: &GStat
     let Ok(stream) = doc.get_object(id).and_then(Object::as_stream) else { return };
     match stream.dict.get(b"Subtype").and_then(Object::as_name) {
         Ok(b"Form") => {
-            if self.forms.contains(&id) || self.forms.len() >= MAX_FORM_DEPTH {
+            if self.forms.contains(&id) || self.forms.len() >= self.limits.max_form_depth {
                 return;
             }
             let mut fgs = gs.clone();
@@ -524,7 +534,7 @@ fn xobject(&mut self, resources: Option<&'a Dictionary>, name: &[u8], gs: &GStat
             }
             // forms without their own resources use the page's (old pdfs do this)
             let res = stream.dict.get_deref(b"Resources", doc).ok().and_then(|o| o.as_dict().ok()).or(resources);
-            let Some(data) = decode::decode_all(stream, decode::DEFAULT_LIMIT) else { return };
+            let Some(data) = decode::decode_all(stream, self.limits.max_stream) else { return };
             let Ok(content) = Content::decode(&data) else { return };
             self.forms.push(id);
             self.run(res, &content.operations, fgs);
@@ -535,7 +545,7 @@ fn xobject(&mut self, resources: Option<&'a Dictionary>, name: &[u8], gs: &GStat
             let cached = if image::is_stencil(stream) { None } else { self.out.image_id(id) };
             let img = match cached {
                 Some(i) => i,
-                None => match image::decode(doc, resources, stream, gs.fill) {
+                None => match image::decode(doc, resources, stream, gs.fill, &self.limits) {
                     Some(e) => self.out.add_image(id, e.mime, &e.data),
                     None => return,
                 },

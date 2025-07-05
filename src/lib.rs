@@ -40,6 +40,28 @@ pub struct PageInfo {
 pub struct Options {
     /// which page box defines the svg viewport
     pub page_box: PageBox,
+    pub limits: Limits,
+}
+
+/// Guards for hostile or just absurd input. PDFs are a classic carrier for
+/// decompression bombs and reference loops; these keep a bad file from eating
+/// all the memory or running forever.
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    /// max bytes after decoding one stream
+    pub max_stream: usize,
+    /// max content stream operators per page, forms included
+    pub max_ops: usize,
+    /// images above this many pixels are dropped
+    pub max_image_pixels: usize,
+    /// form xobjects inside form xobjects inside ...
+    pub max_form_depth: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits { max_stream: 256 << 20, max_ops: 5_000_000, max_image_pixels: 64 << 20, max_form_depth: 32 }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -52,6 +74,8 @@ pub enum Error {
     NoPdfContent,
     #[error("page {0} does not exist")]
     NoPage(usize),
+    #[error("limit hit: {0}")]
+    Limit(&'static str),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -121,7 +145,7 @@ impl Doc {
         for cid in self.pdf.get_page_contents(id) {
             if let Ok(s) = self.pdf.get_object(cid).and_then(lopdf::Object::as_stream) {
                 // a broken content stream shouldn't take the others down with it
-                if let Some(d) = decode::decode_all(s, decode::DEFAULT_LIMIT) {
+                if let Some(d) = decode::decode_all(s, opts.limits.max_stream) {
                     raw.extend_from_slice(&d);
                     raw.push(b'\n');
                 }
@@ -130,7 +154,7 @@ impl Doc {
         let content = Content::decode(&raw)?;
         let resources = page::inherited(&self.pdf, page, b"Resources").and_then(|r| r.as_dict().ok());
         let mut out = svg::SvgOut::new(self.hidden.clone());
-        interp::run(&self.pdf, resources, &content.operations, base, (w, h), &mut out);
+        interp::run(&self.pdf, resources, &content.operations, base, (w, h), opts.limits, &mut out)?;
         Ok(out.finish(w, h))
     }
 }

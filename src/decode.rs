@@ -24,8 +24,6 @@ impl std::fmt::Display for DecodeError {
 
 impl std::error::Error for DecodeError {}
 
-pub const DEFAULT_LIMIT: usize = 256 << 20;
-
 fn filters(s: &Stream) -> Vec<(Vec<u8>, Option<&Dictionary>)> {
     let names: Vec<Vec<u8>> = match s.dict.get(b"Filter").or_else(|_| s.dict.get(b"F")) {
         Ok(Object::Name(n)) => vec![n.clone()],
