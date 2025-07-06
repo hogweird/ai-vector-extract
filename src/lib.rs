@@ -155,8 +155,8 @@ impl Doc {
         }
         let content = Content::decode(&raw)?;
         let resources = page::inherited(&self.pdf, page, b"Resources").and_then(|r| r.as_dict().ok());
-        let mut out = svg::SvgOut::new(self.hidden.clone());
-        interp::run(&self.pdf, resources, &content.operations, base, (w, h), opts.limits, &mut out)?;
+        let mut out = svg::SvgWriter::new(self.hidden.clone());
+        interp::render(&self.pdf, resources, &content.operations, base, (w, h), opts.limits, &mut out)?;
         Ok(out.finish(w, h))
     }
 }

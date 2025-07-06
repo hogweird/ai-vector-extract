@@ -58,7 +58,7 @@ struct Layer {
     items: Vec<Item>,
 }
 
-pub struct SvgOut {
+pub struct SvgWriter {
     root: Vec<Item>,
     layers: Vec<Layer>,
     open: Vec<usize>,
@@ -69,9 +69,9 @@ pub struct SvgOut {
     images: Vec<((u32, u16), String)>,
 }
 
-impl SvgOut {
+impl SvgWriter {
     pub fn new(hidden: HashSet<(u32, u16)>) -> Self {
-        SvgOut { root: vec![], layers: vec![], open: vec![], hidden, defs: String::new(), next_id: 0, images: vec![] }
+        SvgWriter { root: vec![], layers: vec![], open: vec![], hidden, defs: String::new(), next_id: 0, images: vec![] }
     }
 
     fn push(&mut self, it: Item) {

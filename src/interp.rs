@@ -14,18 +14,18 @@ use crate::image;
 use crate::obj::{self, num, text_string};
 use crate::path::Path;
 use crate::shading;
-use crate::svg::{SvgOut, num as fnum};
+use crate::svg::{SvgWriter, num as fnum};
 use crate::text::{self, Font, TextPiece};
 use crate::{Error, Limits};
 
-pub fn run(
+pub fn render(
     doc: &Document,
     resources: Option<&Dictionary>,
     ops: &[Operation],
     base: Matrix,
     size: (f64, f64),
     limits: Limits,
-    out: &mut SvgOut,
+    out: &mut SvgWriter,
 ) -> Result<(), Error> {
     let mut it = Interp { doc, out, forms: vec![], size, limits, ops_left: limits.max_ops };
     it.run(resources, ops, GState::new(base));
@@ -37,7 +37,7 @@ pub fn run(
 
 struct Interp<'a> {
     doc: &'a Document,
-    out: &'a mut SvgOut,
+    out: &'a mut SvgWriter,
     /// form xobjects currently being drawn, to catch loops
     forms: Vec<ObjectId>,
     /// output size, `sh` paints all of it (minus the clip)
@@ -424,7 +424,7 @@ fn device_cs(op: &str) -> ColorSpace {
     }
 }
 
-fn paint(out: &mut SvgOut, gs: &GState, path: &Path, fill: bool, stroke: bool, evenodd: bool) {
+fn paint(out: &mut SvgWriter, gs: &GState, path: &Path, fill: bool, stroke: bool, evenodd: bool) {
     if path.is_empty() {
         return;
     }
