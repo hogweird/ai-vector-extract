@@ -1,7 +1,7 @@
 use lopdf::{Dictionary, Document, Object};
 
 use crate::geom::{Matrix, Rect};
-use crate::interp::num;
+use crate::obj::num;
 
 const US_LETTER: Rect = Rect { x0: 0.0, y0: 0.0, x1: 612.0, y1: 792.0 };
 

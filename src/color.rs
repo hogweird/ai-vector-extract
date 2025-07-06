@@ -1,6 +1,6 @@
 use lopdf::{Dictionary, Document, Object};
 
-use crate::interp::num;
+use crate::obj::nums;
 
 /// Naive CMYK -> RGB. No ICC profiles, so print-heavy .ai files will look a bit off.
 pub fn cmyk_to_rgb(c: f64, m: f64, y: f64, k: f64) -> [f64; 3] {
@@ -105,8 +105,8 @@ impl ColorSpace {
                     b"CalRGB" => Some(ColorSpace::Rgb),
                     b"Lab" => {
                         let d = param(1)?.as_dict().ok()?;
-                        let wp = nums(d.get(b"WhitePoint").ok()).unwrap_or(vec![0.9505, 1.0, 1.089]);
-                        let r = nums(d.get(b"Range").ok()).unwrap_or(vec![-100.0, 100.0, -100.0, 100.0]);
+                        let wp = nums(d, b"WhitePoint").filter(|v| v.len() == 3).unwrap_or(vec![0.9505, 1.0, 1.089]);
+                        let r = nums(d, b"Range").filter(|v| v.len() == 4).unwrap_or(vec![-100.0, 100.0, -100.0, 100.0]);
                         Some(ColorSpace::Lab { white: [wp[0], wp[1], wp[2]], range: [r[0], r[1], r[2], r[3]] })
                     }
                     b"ICCBased" => {
@@ -137,9 +137,6 @@ impl ColorSpace {
     }
 }
 
-fn nums(o: Option<&Object>) -> Option<Vec<f64>> {
-    Some(o?.as_array().ok()?.iter().map(num).collect())
-}
 
 #[cfg(test)]
 mod tests {

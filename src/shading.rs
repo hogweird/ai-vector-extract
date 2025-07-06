@@ -5,7 +5,7 @@ use lopdf::{Document, Object};
 
 use crate::color::ColorSpace;
 use crate::function::Function;
-use crate::interp::num;
+use crate::obj::num;
 
 #[derive(Debug, Clone)]
 pub enum Geometry {

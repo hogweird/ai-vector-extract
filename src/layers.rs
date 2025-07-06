@@ -48,7 +48,7 @@ pub fn list(doc: &Document, hidden: &HashSet<ObjectId>) -> Vec<LayerInfo> {
         .filter_map(|o| o.as_reference().ok())
         .filter_map(|id| {
             let d = doc.get_dictionary(id).ok()?;
-            let name = d.get(b"Name").and_then(Object::as_str).map(crate::interp::text_string).unwrap_or_default();
+            let name = d.get(b"Name").and_then(Object::as_str).map(crate::obj::text_string).unwrap_or_default();
             Some(LayerInfo { name, visible: !hidden.contains(&id) })
         })
         .collect()

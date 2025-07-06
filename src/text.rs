@@ -3,7 +3,14 @@
 
 use lopdf::{Dictionary, Document, Object};
 
-use crate::interp::num;
+use crate::obj::num;
+
+/// one element of a TJ array (a Tj is just a single Str)
+pub enum TextPiece<'s> {
+    Str(&'s [u8]),
+    /// TJ number, thousandths of text space units
+    Adjust(f64),
+}
 
 pub struct Font {
     /// css font-family list

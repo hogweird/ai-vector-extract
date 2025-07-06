@@ -1,8 +1,8 @@
 //! PDF functions (ISO 32000 7.10), used by shadings and tint transforms.
 
-use lopdf::{Dictionary, Document, Object};
+use lopdf::{Document, Object};
 
-use crate::interp::num;
+use crate::obj::{num, nums};
 
 #[derive(Debug, Clone)]
 pub enum Function {
@@ -14,9 +14,6 @@ pub enum Function {
     Multi(Vec<Function>),
 }
 
-fn nums(d: &Dictionary, k: &[u8]) -> Option<Vec<f64>> {
-    Some(d.get(k).ok()?.as_array().ok()?.iter().map(num).collect())
-}
 
 impl Function {
     pub fn parse(doc: &Document, obj: &Object) -> Option<Function> {

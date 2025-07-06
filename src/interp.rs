@@ -1,3 +1,6 @@
+//! The content stream interpreter. Walks the operators, keeps the graphics state
+//! and hands finished paths, text and images to the svg writer.
+
 use std::rc::Rc;
 
 use lopdf::content::{Content, Operation};
@@ -5,159 +8,15 @@ use lopdf::{Dictionary, Document, Object, ObjectId};
 
 use crate::color::ColorSpace;
 use crate::decode;
-use crate::{Error, Limits};
 use crate::geom::Matrix;
+use crate::gstate::GState;
 use crate::image;
+use crate::obj::{self, num, text_string};
 use crate::path::Path;
 use crate::shading;
-use crate::text::{self, Font};
-use crate::svg::{SvgOut, hex, num as fnum};
-
-pub fn num(o: &Object) -> f64 {
-    match o {
-        Object::Integer(i) => *i as f64,
-        Object::Real(r) => *r as f64,
-        _ => 0.0,
-    }
-}
-
-#[derive(Clone)]
-struct GState {
-    ctm: Matrix,
-    line_width: f64,
-    line_cap: i64,
-    line_join: i64,
-    miter_limit: f64,
-    dash: Vec<f64>,
-    dash_phase: f64,
-    fill_cs: ColorSpace,
-    stroke_cs: ColorSpace,
-    fill: [f64; 3],
-    stroke: [f64; 3],
-    /// gradient id when filling/stroking with a shading pattern
-    fill_paint: Option<String>,
-    stroke_paint: Option<String>,
-    fill_alpha: f64,
-    stroke_alpha: f64,
-    clip: Option<String>,
-    // text state
-    font: Option<Rc<Font>>,
-    font_size: f64,
-    leading: f64,
-    char_spacing: f64,
-    word_spacing: f64,
-    /// Tz / 100
-    h_scale: f64,
-    rise: f64,
-    render_mode: i64,
-}
-
-impl GState {
-    fn new(ctm: Matrix) -> GState {
-        GState {
-            ctm,
-            line_width: 1.0,
-            line_cap: 0,
-            line_join: 0,
-            miter_limit: 10.0,
-            dash: vec![],
-            dash_phase: 0.0,
-            fill_cs: ColorSpace::Gray,
-            stroke_cs: ColorSpace::Gray,
-            fill: [0.0; 3],
-            stroke: [0.0; 3],
-            fill_paint: None,
-            stroke_paint: None,
-            fill_alpha: 1.0,
-            stroke_alpha: 1.0,
-            clip: None,
-            font: None,
-            font_size: 1.0,
-            leading: 0.0,
-            char_spacing: 0.0,
-            word_spacing: 0.0,
-            h_scale: 1.0,
-            rise: 0.0,
-            render_mode: 0,
-        }
-    }
-
-    fn stroke_attrs(&self, attrs: &mut Vec<(&'static str, String)>) {
-        let scale = self.ctm.mean_scale();
-        attrs.push(("stroke", self.stroke_paint()));
-        attrs.push(("stroke-width", fnum(self.line_width * scale)));
-        if self.stroke_alpha < 1.0 {
-            attrs.push(("stroke-opacity", fnum(self.stroke_alpha)));
-        }
-        match self.line_cap {
-            1 => attrs.push(("stroke-linecap", "round".into())),
-            2 => attrs.push(("stroke-linecap", "square".into())),
-            _ => {}
-        }
-        match self.line_join {
-            1 => attrs.push(("stroke-linejoin", "round".into())),
-            2 => attrs.push(("stroke-linejoin", "bevel".into())),
-            // svg default is 4, pdf default is 10
-            _ => {
-                if self.miter_limit != 4.0 {
-                    attrs.push(("stroke-miterlimit", fnum(self.miter_limit)))
-                }
-            }
-        }
-        if !self.dash.is_empty() {
-            let d: Vec<String> = self.dash.iter().map(|v| fnum(v * scale)).collect();
-            attrs.push(("stroke-dasharray", d.join(" ")));
-        }
-    }
-
-    fn fill_paint(&self) -> String {
-        match &self.fill_paint {
-            Some(id) => format!("url(#{})", id),
-            None => hex(self.fill),
-        }
-    }
-
-    fn stroke_paint(&self) -> String {
-        match &self.stroke_paint {
-            Some(id) => format!("url(#{})", id),
-            None => hex(self.stroke),
-        }
-    }
-
-    /// apply an ExtGState dictionary (`/GS0 gs`)
-    fn apply_ext(&mut self, doc: &Document, ext: &Dictionary) {
-        let n = |k: &[u8]| ext.get(k).ok().and_then(|o| match o {
-            Object::Integer(i) => Some(*i as f64),
-            Object::Real(r) => Some(*r as f64),
-            _ => None,
-        });
-        if let Some(v) = n(b"LW") {
-            self.line_width = v;
-        }
-        if let Some(v) = n(b"LC") {
-            self.line_cap = v as i64;
-        }
-        if let Some(v) = n(b"LJ") {
-            self.line_join = v as i64;
-        }
-        if let Some(v) = n(b"ML") {
-            self.miter_limit = v;
-        }
-        if let Some(v) = n(b"CA") {
-            self.stroke_alpha = v.clamp(0.0, 1.0);
-        }
-        if let Some(v) = n(b"ca") {
-            self.fill_alpha = v.clamp(0.0, 1.0);
-        }
-        // /D [[dash] phase]
-        if let Some(d) = ext.get_deref(b"D", doc).ok().and_then(|o| o.as_array().ok()) {
-            if let Some(Ok(arr)) = d.first().map(Object::as_array) {
-                self.dash = arr.iter().map(num).collect();
-                self.dash_phase = d.get(1).map(num).unwrap_or(0.0);
-            }
-        }
-    }
-}
+use crate::svg::{SvgOut, num as fnum};
+use crate::text::{self, Font, TextPiece};
+use crate::{Error, Limits};
 
 pub fn run(
     doc: &Document,
@@ -174,12 +33,6 @@ pub fn run(
         return Err(Error::Limit("too many content stream operators"));
     }
     Ok(())
-}
-
-enum TextPiece<'s> {
-    Str(&'s [u8]),
-    /// TJ number, thousandths of text space units
-    Adjust(f64),
 }
 
 struct Interp<'a> {
@@ -495,13 +348,7 @@ fn pattern(&mut self, resources: Option<&'a Dictionary>, name: &[u8], base: &Mat
         return None;
     }
     let g = shading::parse(doc, resources, pat.get(b"Shading").ok()?)?;
-    let m = match pat.get(b"Matrix").and_then(Object::as_array) {
-        Ok(v) if v.len() == 6 => {
-            let v: Vec<f64> = v.iter().map(num).collect();
-            Matrix::new(v[0], v[1], v[2], v[3], v[4], v[5])
-        }
-        _ => Matrix::IDENTITY,
-    };
+    let m = pat.get(b"Matrix").ok().and_then(obj::matrix).unwrap_or(Matrix::IDENTITY);
     Some(self.out.gradient(&g, &m.then(base)))
 }
 
@@ -518,11 +365,8 @@ fn xobject(&mut self, resources: Option<&'a Dictionary>, name: &[u8], gs: &GStat
                 return;
             }
             let mut fgs = gs.clone();
-            if let Ok(m) = stream.dict.get(b"Matrix").and_then(Object::as_array) {
-                if m.len() == 6 {
-                    let v: Vec<f64> = m.iter().map(num).collect();
-                    fgs.ctm = Matrix::new(v[0], v[1], v[2], v[3], v[4], v[5]).then(&fgs.ctm);
-                }
+            if let Some(m) = stream.dict.get(b"Matrix").ok().and_then(obj::matrix) {
+                fgs.ctm = m.then(&fgs.ctm);
             }
             if let Ok(b) = stream.dict.get(b"BBox").and_then(Object::as_array) {
                 if b.len() == 4 {
@@ -570,16 +414,6 @@ fn ocg_ref(doc: &Document, resources: Option<&Dictionary>, operands: &[Object]) 
     let ocg = doc.get_dictionary(id).ok()?;
     let name = ocg.get(b"Name").and_then(Object::as_str).map(text_string).unwrap_or_default();
     Some((id, name))
-}
-
-/// PDF "text string": UTF-16BE with a BOM, otherwise PDFDocEncoding (treated as latin-1)
-pub fn text_string(b: &[u8]) -> String {
-    if b.len() >= 2 && b[0] == 0xfe && b[1] == 0xff {
-        let units: Vec<u16> = b[2..].chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
-        String::from_utf16_lossy(&units)
-    } else {
-        b.iter().map(|&c| c as char).collect()
-    }
 }
 
 fn device_cs(op: &str) -> ColorSpace {

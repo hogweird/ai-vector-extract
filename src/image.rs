@@ -4,6 +4,7 @@ use lopdf::{Dictionary, Document, Object, Stream};
 
 use crate::color::ColorSpace;
 use crate::decode;
+use crate::obj::nums;
 use crate::Limits;
 use crate::png::{self, ColorType};
 
@@ -59,10 +60,6 @@ fn scale(samples: &mut [u8], n: usize, bpc: usize, decode: Option<Vec<f64>>) {
         };
         *s = (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     }
-}
-
-fn nums(d: &Dictionary, k: &[u8]) -> Option<Vec<f64>> {
-    Some(d.get(k).ok()?.as_array().ok()?.iter().map(crate::interp::num).collect())
 }
 
 /// Grayscale soft mask, resampled (nearest) to w x h if it has another size.
