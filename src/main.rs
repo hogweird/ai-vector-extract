@@ -78,7 +78,8 @@ fn parse_pages(spec: &str, count: usize) -> Result<Vec<usize>> {
             None => (part, part),
         };
         let a: usize = if a.is_empty() { 1 } else { a.parse().with_context(|| format!("bad page range {part:?}"))? };
-        let b: usize = if b.is_empty() { count } else { b.parse().with_context(|| format!("bad page range {part:?}"))? };
+        let b: usize =
+            if b.is_empty() { count } else { b.parse().with_context(|| format!("bad page range {part:?}"))? };
         if a == 0 || a > b {
             bail!("bad page range {part:?}");
         }

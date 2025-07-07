@@ -22,7 +22,8 @@ pub fn detect(doc: &Document, pages: &[lopdf::ObjectId]) -> Option<IllustratorIn
         let Ok(page) = doc.get_dictionary(*id) else { continue };
         let Some(ai) = piece_info(doc, page) else { continue };
         let private = ai.get_deref(b"Private", doc).ok().and_then(|o| o.as_dict().ok());
-        let mut version = private.and_then(|p| p.get(b"CreatorVersion").ok()).and_then(|v| v.as_i64().ok()).map(|v| v as u32);
+        let mut version =
+            private.and_then(|p| p.get(b"CreatorVersion").ok()).and_then(|v| v.as_i64().ok()).map(|v| v as u32);
         if version.is_none() {
             version = private.and_then(|p| meta_version(doc, p));
         }

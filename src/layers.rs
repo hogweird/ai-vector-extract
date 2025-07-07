@@ -5,7 +5,8 @@ use lopdf::{Document, Object, ObjectId};
 /// Which optional content groups are switched off in the default configuration.
 pub fn hidden_ocgs(doc: &Document) -> HashSet<ObjectId> {
     let mut hidden = HashSet::new();
-    let Some(props) = doc.catalog().ok().and_then(|c| c.get_deref(b"OCProperties", doc).ok()).and_then(|o| o.as_dict().ok())
+    let Some(props) =
+        doc.catalog().ok().and_then(|c| c.get_deref(b"OCProperties", doc).ok()).and_then(|o| o.as_dict().ok())
     else {
         return hidden;
     };

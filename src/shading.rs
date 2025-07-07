@@ -9,9 +9,21 @@ use crate::obj::num;
 
 #[derive(Debug, Clone)]
 pub enum Geometry {
-    Axial { x0: f64, y0: f64, x1: f64, y1: f64 },
+    Axial {
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        y1: f64,
+    },
     /// start circle (x0, y0, r0) to end circle (x1, y1, r1)
-    Radial { x0: f64, y0: f64, r0: f64, x1: f64, y1: f64, r1: f64 },
+    Radial {
+        x0: f64,
+        y0: f64,
+        r0: f64,
+        x1: f64,
+        y1: f64,
+        r1: f64,
+    },
 }
 
 #[derive(Debug, Clone)]

@@ -14,7 +14,6 @@ pub enum Function {
     Multi(Vec<Function>),
 }
 
-
 impl Function {
     pub fn parse(doc: &Document, obj: &Object) -> Option<Function> {
         Self::parse_depth(doc, obj, 0)

@@ -22,8 +22,8 @@ use std::collections::HashSet;
 use lopdf::content::Content;
 use lopdf::{Document, ObjectId};
 
-pub use crate::illustrator::IllustratorInfo;
 pub use crate::geom::Rect;
+pub use crate::illustrator::IllustratorInfo;
 pub use crate::layers::LayerInfo;
 pub use crate::page::PageBox;
 
@@ -70,7 +70,9 @@ impl Default for Limits {
 pub enum Error {
     #[error("pdf: {0}")]
     Pdf(#[from] lopdf::Error),
-    #[error("PostScript-based .ai/.eps (Illustrator 8 era or saved as legacy), only PDF-compatible files are supported")]
+    #[error(
+        "PostScript-based .ai/.eps (Illustrator 8 era or saved as legacy), only PDF-compatible files are supported"
+    )]
     PostScript,
     #[error("this .ai was saved without PDF content, re-save it with \"Create PDF Compatible File\" turned on")]
     NoPdfContent,

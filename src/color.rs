@@ -106,7 +106,8 @@ impl ColorSpace {
                     b"Lab" => {
                         let d = param(1)?.as_dict().ok()?;
                         let wp = nums(d, b"WhitePoint").filter(|v| v.len() == 3).unwrap_or(vec![0.9505, 1.0, 1.089]);
-                        let r = nums(d, b"Range").filter(|v| v.len() == 4).unwrap_or(vec![-100.0, 100.0, -100.0, 100.0]);
+                        let r =
+                            nums(d, b"Range").filter(|v| v.len() == 4).unwrap_or(vec![-100.0, 100.0, -100.0, 100.0]);
                         Some(ColorSpace::Lab { white: [wp[0], wp[1], wp[2]], range: [r[0], r[1], r[2], r[3]] })
                     }
                     b"ICCBased" => {
@@ -136,7 +137,6 @@ impl ColorSpace {
         }
     }
 }
-
 
 #[cfg(test)]
 mod tests {

@@ -2,10 +2,10 @@
 
 use lopdf::{Dictionary, Document, Object, Stream};
 
+use crate::Limits;
 use crate::color::ColorSpace;
 use crate::decode;
 use crate::obj::nums;
-use crate::Limits;
 use crate::png::{self, ColorType};
 
 pub struct Embedded {
@@ -185,7 +185,8 @@ fn color_key(d: &Dictionary, samples: &[u8], n: usize) -> Option<Vec<u8>> {
         samples
             .chunks_exact(n)
             .map(|p| {
-                let inside = p.iter().enumerate().all(|(i, &v)| (ranges[2 * i]..=ranges[2 * i + 1]).contains(&(v as i64)));
+                let inside =
+                    p.iter().enumerate().all(|(i, &v)| (ranges[2 * i]..=ranges[2 * i + 1]).contains(&(v as i64)));
                 if inside { 0 } else { 255 }
             })
             .collect(),

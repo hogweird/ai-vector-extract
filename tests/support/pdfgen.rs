@@ -15,7 +15,13 @@ pub struct PageSpec {
 
 impl PageSpec {
     pub fn new(media: [i64; 4], content: &str) -> PageSpec {
-        PageSpec { media, crop: None, content: content.to_string(), resources: Dictionary::new(), extra: Dictionary::new() }
+        PageSpec {
+            media,
+            crop: None,
+            content: content.to_string(),
+            resources: Dictionary::new(),
+            extra: Dictionary::new(),
+        }
     }
 
     pub fn with(mut self, key: &str, value: impl Into<Object>) -> PageSpec {
@@ -59,9 +65,13 @@ impl Builder {
     }
 
     fn piece_info(&mut self, version: i64) -> Dictionary {
-        let meta = format!("%!PS-Adobe-3.0 \r%%Creator: Adobe Illustrator(R) {version}.0\r%%AI8_CreatorVersion: {version}.0.0\r%%For: (fixture) ()\r%%Title: (synthetic.ai)\r%%EndComments\r");
+        let meta = format!(
+            "%!PS-Adobe-3.0 \r%%Creator: Adobe Illustrator(R) {version}.0\r%%AI8_CreatorVersion: {version}.0.0\r%%For: (fixture) ()\r%%Title: (synthetic.ai)\r%%EndComments\r"
+        );
         let meta = self.doc.add_object(Stream::new(dictionary! {}, meta.into_bytes()));
-        let private = format!("%AI12_CompressedDataNone\r%%AI8_CreatorVersion: {version}.0.0\r%AI9_PrivateDataBegin\r(not real native data)\r%AI9_PrivateDataEnd\r");
+        let private = format!(
+            "%AI12_CompressedDataNone\r%%AI8_CreatorVersion: {version}.0.0\r%AI9_PrivateDataBegin\r(not real native data)\r%AI9_PrivateDataEnd\r"
+        );
         let private = self.doc.add_object(Stream::new(dictionary! {}, private.into_bytes()));
         let private_dict = self.doc.add_object(dictionary! {
             "AIMetaData" => meta,
@@ -187,7 +197,17 @@ pub fn strokes() -> Vec<u8> {
 
 pub fn painting() -> Vec<u8> {
     // two concentric squares per op so the fill rule matters
-    let sq = |x: i64| format!("{x} 10 m {} 10 l {} 50 l {x} 50 l h {} 20 m {} 20 l {} 40 l {} 40 l h", x + 40, x + 40, x + 10, x + 30, x + 30, x + 10);
+    let sq = |x: i64| {
+        format!(
+            "{x} 10 m {} 10 l {} 50 l {x} 50 l h {} 20 m {} 20 l {} 40 l {} 40 l h",
+            x + 40,
+            x + 40,
+            x + 10,
+            x + 30,
+            x + 30,
+            x + 10
+        )
+    };
     let content = format!(
         "1 0 0 rg 0 0 1 RG 2 w {} f* {} B {} B* {} b {} b* 10 60 m 50 60 l 50 90 l s",
         sq(10),
@@ -237,7 +257,13 @@ pub fn colours() -> Vec<u8> {
     let icc = b.add(Stream::new(dictionary! { "N" => 1 }, vec![]));
     let mut cs = Dictionary::new();
     cs.set("CS0", Object::Array(vec!["ICCBased".into(), icc.into()]));
-    cs.set("CS1", Object::Array(vec!["Lab".into(), dictionary! { "WhitePoint" => vec![0.9505.into(), 1.into(), 1.089.into()] }.into()]));
+    cs.set(
+        "CS1",
+        Object::Array(vec![
+            "Lab".into(),
+            dictionary! { "WhitePoint" => vec![0.9505.into(), 1.into(), 1.089.into()] }.into(),
+        ]),
+    );
     let palette = Object::String(vec![255, 0, 0, 255, 128, 0], lopdf::StringFormat::Hexadecimal);
     cs.set("CS2", Object::Array(vec!["Indexed".into(), "DeviceRGB".into(), 1.into(), palette]));
     p.resources.set("ColorSpace", cs);
@@ -342,20 +368,14 @@ pub fn forms() -> Vec<u8> {
         )
         .into(),
     );
-    let mut p = PageSpec::new(
-        [0, 0, 100, 100],
-        "/Fm0 Do q 2 0 0 2 50 50 cm /Fm0 Do Q /Loop Do",
-    );
+    let mut p = PageSpec::new([0, 0, 100, 100], "/Fm0 Do q 2 0 0 2 50 50 cm /Fm0 Do Q /Loop Do");
     p.resources.set("XObject", dictionary! { "Fm0" => star, "Loop" => looped });
     b.page(p);
     b.finish()
 }
 
 pub fn extgstate() -> Vec<u8> {
-    let mut p = PageSpec::new(
-        [0, 0, 100, 100],
-        "/GS0 gs 1 0 0 rg 0 0 1 RG 10 10 80 80 re B /GS1 gs 10 50 m 90 50 l S",
-    );
+    let mut p = PageSpec::new([0, 0, 100, 100], "/GS0 gs 1 0 0 rg 0 0 1 RG 10 10 80 80 re B /GS1 gs 10 50 m 90 50 l S");
     p.resources.set(
         "ExtGState",
         dictionary! {

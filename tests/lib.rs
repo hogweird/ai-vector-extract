@@ -94,11 +94,8 @@ fn image_variants() {
     assert!(svg.contains("data:image/jpeg;base64,/9j/2Q=="));
     assert_eq!(svg.matches("data:image/png").count(), 3);
     // png colour types: rgba for the soft-masked one and the stencil, gray for the 2-bit one
-    let types: Vec<u8> = svg
-        .split("data:image/png;base64,")
-        .skip(1)
-        .map(|s| decode_b64(s.split('"').next().unwrap())[25])
-        .collect();
+    let types: Vec<u8> =
+        svg.split("data:image/png;base64,").skip(1).map(|s| decode_b64(s.split('"').next().unwrap())[25]).collect();
     assert_eq!(types, [6, 6, 0]);
 }
 
