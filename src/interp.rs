@@ -370,13 +370,13 @@ impl<'a> Interp<'a> {
                 if let Some(m) = stream.dict.get(b"Matrix").ok().and_then(obj::matrix) {
                     fgs.ctm = m.then(&fgs.ctm);
                 }
-                if let Ok(b) = stream.dict.get(b"BBox").and_then(Object::as_array) {
-                    if b.len() == 4 {
-                        let v: Vec<f64> = b.iter().map(num).collect();
-                        let mut p = Path::default();
-                        p.rect(&fgs.ctm, v[0], v[1], v[2] - v[0], v[3] - v[1]);
-                        fgs.clip = Some(self.out.clip_path(&p.to_d(), false, fgs.clip.as_deref()));
-                    }
+                if let Ok(b) = stream.dict.get(b"BBox").and_then(Object::as_array)
+                    && b.len() == 4
+                {
+                    let v: Vec<f64> = b.iter().map(num).collect();
+                    let mut p = Path::default();
+                    p.rect(&fgs.ctm, v[0], v[1], v[2] - v[0], v[3] - v[1]);
+                    fgs.clip = Some(self.out.clip_path(&p.to_d(), false, fgs.clip.as_deref()));
                 }
                 // forms without their own resources use the page's (old pdfs do this)
                 let res = stream.dict.get_deref(b"Resources", doc).ok().and_then(|o| o.as_dict().ok()).or(resources);

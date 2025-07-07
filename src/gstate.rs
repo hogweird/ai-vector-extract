@@ -135,11 +135,11 @@ impl GState {
             self.fill_alpha = v.clamp(0.0, 1.0);
         }
         // /D [[dash] phase]
-        if let Some(d) = ext.get_deref(b"D", doc).ok().and_then(|o| o.as_array().ok()) {
-            if let Some(Ok(arr)) = d.first().map(Object::as_array) {
-                self.dash = arr.iter().map(num).collect();
-                self.dash_phase = d.get(1).map(num).unwrap_or(0.0);
-            }
+        if let Some(d) = ext.get_deref(b"D", doc).ok().and_then(|o| o.as_array().ok())
+            && let Some(Ok(arr)) = d.first().map(Object::as_array)
+        {
+            self.dash = arr.iter().map(num).collect();
+            self.dash_phase = d.get(1).map(num).unwrap_or(0.0);
         }
     }
 }
