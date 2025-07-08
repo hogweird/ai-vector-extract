@@ -1,13 +1,30 @@
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::fmt::Write;
 
 use crate::geom::Matrix;
 use crate::shading::{Geometry, Gradient};
 
-/// format a coordinate: 3 decimals max, no trailing zeros, no "-0"
+thread_local! {
+    // Number formatting happens all over the place (paths, matrices, gradients);
+    // threading a precision argument through every call wasn't worth it.
+    static PRECISION: Cell<usize> = const { Cell::new(3) };
+}
+
+/// run `f` with numbers formatted to `p` decimals
+pub fn with_precision<T>(p: usize, f: impl FnOnce() -> T) -> T {
+    let old = PRECISION.with(|c| c.replace(p.min(10)));
+    let r = f();
+    PRECISION.with(|c| c.set(old));
+    r
+}
+
+/// format a coordinate: N decimals max (3 by default), no trailing zeros, no "-0"
 pub fn num(v: f64) -> String {
-    let s = format!("{:.3}", v);
-    let s = s.trim_end_matches('0').trim_end_matches('.');
+    let p = PRECISION.with(|c| c.get());
+    let s = format!("{:.*}", p, v);
+    // only trim zeros after a decimal point, "10" must stay "10"
+    let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.') } else { &s };
     if s == "-0" { "0".to_string() } else { s.to_string() }
 }
 
@@ -307,5 +324,9 @@ mod tests {
         assert_eq!(num(0.5), "0.5");
         assert_eq!(num(220.7099974155426), "220.71");
         assert_eq!(num(-0.0001), "0");
+        assert_eq!(super::with_precision(1, || num(220.71)), "220.7");
+        assert_eq!(super::with_precision(0, || num(-0.4)), "0");
+        assert_eq!(num(0.12345), "0.123");
+        assert_eq!(super::with_precision(0, || num(10.2)), "10");
     }
 }

@@ -126,3 +126,15 @@ fn info_output() {
     assert!(out.iter().any(|l| l.contains("Art & Stuff")));
     assert!(out.iter().any(|l| l.ends_with("(hidden)")));
 }
+
+#[test]
+fn precision_flag() {
+    let dir = support::tmp("precision-out");
+    let files = support::run(
+        "transforms.pdf",
+        support::pdfgen::transforms(),
+        &["-o", dir.to_str().unwrap(), "--precision", "1"],
+    );
+    let svg = std::fs::read_to_string(&files[0]).unwrap();
+    assert!(svg.contains("M150 220.7 L220.7 150"), "{svg}");
+}

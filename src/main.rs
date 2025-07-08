@@ -28,6 +28,9 @@ struct Args {
     /// page box used as the svg viewport
     #[arg(long = "box", value_enum, default_value = "crop")]
     page_box: BoxArg,
+    /// decimals in coordinates
+    #[arg(long, default_value_t = 3)]
+    precision: usize,
     /// print what's in the file (artboards, boxes, layers) and exit
     #[arg(long)]
     info: bool,
@@ -123,6 +126,7 @@ fn main() -> Result<()> {
             BoxArg::Trim => aivx::PageBox::Trim,
             BoxArg::Art => aivx::PageBox::Art,
         },
+        precision: args.precision,
         ..Default::default()
     };
 

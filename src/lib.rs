@@ -38,11 +38,19 @@ pub struct PageInfo {
     pub rotate: i64,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Options {
     /// which page box defines the svg viewport
     pub page_box: PageBox,
     pub limits: Limits,
+    /// decimals in coordinates, 3 is plenty for artwork in points
+    pub precision: usize,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options { page_box: PageBox::default(), limits: Limits::default(), precision: 3 }
+    }
 }
 
 /// Guards for hostile or just absurd input. PDFs are a classic carrier for
@@ -138,6 +146,10 @@ impl Doc {
     }
 
     pub fn render(&self, index: usize, opts: &Options) -> Result<String> {
+        svg::with_precision(opts.precision, || self.render_inner(index, opts))
+    }
+
+    fn render_inner(&self, index: usize, opts: &Options) -> Result<String> {
         let id = *self.pages.get(index).ok_or(Error::NoPage(index))?;
         let page = self.pdf.get_dictionary(id)?;
         let boxes = page::PageBoxes::read(&self.pdf, page);
