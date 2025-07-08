@@ -49,6 +49,24 @@ impl Matrix {
     pub fn mean_scale(&self) -> f64 {
         self.det().abs().sqrt()
     }
+
+    pub fn invert(&self) -> Option<Matrix> {
+        let det = self.det();
+        if det.abs() < 1e-12 {
+            return None;
+        }
+        let (a, b, c, d) = (self.d / det, -self.b / det, -self.c / det, self.a / det);
+        Some(Matrix { a, b, c, d, e: -(self.e * a + self.f * c), f: -(self.e * b + self.f * d) })
+    }
+
+    /// rotation + uniform scale (+ flips): circles stay circles, so a stroke
+    /// width can be scaled by a single number
+    pub fn is_conformal(&self) -> bool {
+        let (l1, l2) = (self.a * self.a + self.b * self.b, self.c * self.c + self.d * self.d);
+        let dot = self.a * self.c + self.b * self.d;
+        let tol = 1e-6 * l1.max(l2).max(1e-12);
+        (l1 - l2).abs() <= tol && dot.abs() <= tol
+    }
 }
 
 #[cfg(test)]
@@ -61,6 +79,17 @@ mod tests {
         assert_eq!(m.apply(1.0, 1.0), (12.0, 2.0));
         let m = Matrix::translate(10.0, 0.0).then(&Matrix::scale(2.0, 2.0));
         assert_eq!(m.apply(1.0, 1.0), (22.0, 2.0));
+    }
+
+    #[test]
+    fn invert_and_conformal() {
+        let m = Matrix::new(2.0, 0.0, 0.0, 0.5, 10.0, 20.0);
+        let (x, y) = m.invert().unwrap().apply(14.0, 21.0);
+        assert!((x - 2.0).abs() < 1e-9 && (y - 2.0).abs() < 1e-9);
+        assert!(!m.is_conformal());
+        assert!(Matrix::new(0.0, 3.0, -3.0, 0.0, 5.0, 5.0).is_conformal());
+        assert!(Matrix::new(1.0, 0.0, 0.0, -1.0, 0.0, 100.0).is_conformal());
+        assert!(Matrix::new(1.0, 0.0, 0.0, 0.0, 0.0, 0.0).invert().is_none());
     }
 }
 

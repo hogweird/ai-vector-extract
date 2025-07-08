@@ -12,8 +12,9 @@ fn shapes_end_up_as_paths() {
 #[test]
 fn transforms_are_applied() {
     let svg = support::convert("transforms", support::pdfgen::transforms());
-    // horizontal line scaled 2x around the page centre
-    assert!(svg.contains("M70 150 L230 150"));
+    // stroke under a non-uniform scale keeps its user space coords and gets the ctm
+    assert!(svg.contains(r#"<path d="M-40 0 L40 0" transform="matrix(2 0 0 -0.5 150 150)" fill="none""#), "{svg}");
+    assert!(svg.contains(r#"stroke-width="1""#));
 }
 
 #[test]

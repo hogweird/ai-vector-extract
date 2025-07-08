@@ -76,6 +76,32 @@ impl Path {
         self.close();
     }
 
+    /// copy with every point mapped through `m`
+    pub fn transformed(&self, m: &Matrix) -> Path {
+        let segs = self
+            .segs
+            .iter()
+            .map(|s| match *s {
+                Seg::M(x, y) => {
+                    let (x, y) = m.apply(x, y);
+                    Seg::M(x, y)
+                }
+                Seg::L(x, y) => {
+                    let (x, y) = m.apply(x, y);
+                    Seg::L(x, y)
+                }
+                Seg::C(a, b, c, d, e, f) => {
+                    let (a, b) = m.apply(a, b);
+                    let (c, d) = m.apply(c, d);
+                    let (e, f) = m.apply(e, f);
+                    Seg::C(a, b, c, d, e, f)
+                }
+                Seg::Z => Seg::Z,
+            })
+            .collect();
+        Path { segs, ..*self }
+    }
+
     pub fn to_d(&self) -> String {
         let mut d = String::new();
         for s in &self.segs {

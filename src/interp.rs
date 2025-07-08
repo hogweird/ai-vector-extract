@@ -430,6 +430,21 @@ fn paint(out: &mut SvgWriter, gs: &GState, path: &Path, fill: bool, stroke: bool
     if path.is_empty() {
         return;
     }
+    // Under a skewing / non-uniform ctm a stroke can't be expressed with one width.
+    // Draw it in user space with the ctm as a transform instead; the fill (if any)
+    // goes out separately as usual. Gradient strokes get the wrong mapping here, rare enough.
+    if stroke
+        && !gs.ctm.is_conformal()
+        && let Some(inv) = gs.ctm.invert()
+    {
+        if fill {
+            paint(out, gs, path, true, false, evenodd);
+        }
+        let mut attrs = vec![("fill", "none".to_string())];
+        gs.stroke_attrs(&mut attrs, 1.0);
+        out.path_transformed(&path.transformed(&inv).to_d(), &attrs, &gs.ctm, gs.clip.as_deref());
+        return;
+    }
     let mut attrs = vec![];
     if fill {
         attrs.push(("fill", gs.fill_paint()));
@@ -443,7 +458,7 @@ fn paint(out: &mut SvgWriter, gs: &GState, path: &Path, fill: bool, stroke: bool
         attrs.push(("fill", "none".to_string()));
     }
     if stroke {
-        gs.stroke_attrs(&mut attrs);
+        gs.stroke_attrs(&mut attrs, gs.ctm.mean_scale());
     }
     if let Some(c) = &gs.clip {
         attrs.push(("clip-path", format!("url(#{})", c)));

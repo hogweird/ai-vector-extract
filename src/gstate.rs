@@ -71,8 +71,8 @@ impl GState {
         }
     }
 
-    pub fn stroke_attrs(&self, attrs: &mut Vec<(&'static str, String)>) {
-        let scale = self.ctm.mean_scale();
+    /// `scale`: user space -> output, 1.0 when the element carries the ctm as a transform
+    pub fn stroke_attrs(&self, attrs: &mut Vec<(&'static str, String)>, scale: f64) {
         attrs.push(("stroke", self.stroke_paint()));
         attrs.push(("stroke-width", fnum(self.line_width * scale)));
         if self.stroke_alpha < 1.0 {

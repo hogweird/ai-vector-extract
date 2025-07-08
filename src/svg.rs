@@ -235,6 +235,25 @@ impl SvgWriter {
         self.push(Item::Raw(el));
     }
 
+    /// A path drawn in user space with the ctm as its transform. The clip is put on
+    /// a wrapping group because clip-path coordinates would get the transform too.
+    pub fn path_transformed(&mut self, d: &str, attrs: &[(&str, String)], m: &Matrix, clip: Option<&str>) {
+        let mut el = String::new();
+        if let Some(c) = clip {
+            write!(el, r#"<g clip-path="url(#{})">"#, c).unwrap();
+        }
+        write!(el, r#"<path d="{}" transform="{}""#, d, matrix(m)).unwrap();
+        for (k, v) in attrs {
+            write!(el, r#" {}="{}""#, k, v).unwrap();
+        }
+        el.push_str("/>");
+        if clip.is_some() {
+            el.push_str("</g>");
+        }
+        el.push('\n');
+        self.push(Item::Raw(el));
+    }
+
     fn write_items(&self, items: &[Item], out: &mut String, used_ids: &mut Vec<String>) {
         for it in items {
             match it {
