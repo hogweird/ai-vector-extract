@@ -1,0 +1,4 @@
+# getrandom 0.3 (via lopdf -> rand) needs to be told what to do on wasm32-unknown-unknown.
+# The "custom" backend calls a function we define in wasm/src/lib.rs.
+[target.wasm32-unknown-unknown]
+rustflags = ['--cfg', 'getrandom_backend="custom"']
