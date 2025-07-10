@@ -5,6 +5,10 @@ edition = "2024"
 rust-version = "1.88"
 authors = ["hogweird"]
 license = "MIT"
+description = "Extract artboards, layers and vector paths from Illustrator (.ai) and PDF files as SVG"
+
+[workspace]
+members = [".", "wasm"]
 
 [lib]
 name = "aivx"
@@ -13,10 +17,16 @@ path = "src/lib.rs"
 [[bin]]
 name = "aivx"
 path = "src/main.rs"
+required-features = ["cli"]
+
+[features]
+default = ["cli"]
+cli = ["dep:clap", "dep:anyhow"]
 
 [dependencies]
-anyhow = "1.0.98"
-clap = { version = "4.5.39", features = ["derive"] }
+anyhow = { version = "1.0.98", optional = true }
+clap = { version = "4.5.39", features = ["derive"], optional = true }
 flate2 = "1.1.1"
-lopdf = "0.36"
+# no rayon/chrono/time: not needed, and rayon doesn't belong in a wasm build
+lopdf = { version = "0.36", default-features = false }
 thiserror = "2.0.12"
