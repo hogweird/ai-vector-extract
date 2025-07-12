@@ -6,12 +6,23 @@
 <style>
   body { font: 14px/1.4 system-ui, sans-serif; margin: 2em; color: #222; }
   #drop { border: 2px dashed #aaa; padding: 2em; text-align: center; }
-  #out img { max-width: 100%; border: 1px solid #ddd; margin-top: 1em; background: #fff; }
+  #out { display: flex; flex-wrap: wrap; gap: 1em; margin-top: 1em; }
+  figure { margin: 0; border: 1px solid #ddd; padding: .5em; background: #fafafa; }
+  figure img { display: block; max-width: 320px; max-height: 320px; background: #fff; }
+  figcaption { font-size: 12px; margin-top: .3em; }
 </style>
 </head>
 <body>
 <h1>aivx</h1>
+<p>Everything runs in the browser, the file never leaves the page.</p>
 <div id="drop">drop an .ai or .pdf here, or <input type="file" id="file" accept=".ai,.pdf"></div>
+<p>
+  <label>box
+    <select id="box">
+      <option>crop</option><option>media</option><option>art</option><option>trim</option><option>bleed</option>
+    </select>
+  </label>
+</p>
 <pre id="status"></pre>
 <div id="out"></div>
 <script type="module" src="main.js"></script>
