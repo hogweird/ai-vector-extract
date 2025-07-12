@@ -18,6 +18,32 @@ native part and interprets the PDF content streams, which is what every other vi
     aivx drawing.ai -o out/ -p 2-3     # only some artboards
     aivx poster.pdf --box trim         # crop to the trim box instead of the crop box
 
+## In the browser
+
+There is a wasm build with a bare-bones page in `web/`. It needs the
+`wasm32-unknown-unknown` target and `wasm-bindgen-cli` **0.2.100** (it has to match the
+`wasm-bindgen` crate version exactly):
+
+    rustup target add wasm32-unknown-unknown
+    cargo install wasm-bindgen-cli --version 0.2.100
+    ./web/build.sh
+    python3 -m http.server -d web 8000     # any static server works
+
+Then open http://localhost:8000 and drop a file on it. Nothing is uploaded anywhere.
+
+From JS:
+
+```js
+import init, { Document } from "./pkg/aivx_wasm.js";
+await init();
+const doc = new Document(bytes);              // Uint8Array
+const info = JSON.parse(doc.info());          // artboards, layers
+const svg = doc.convert(0, '{"box": "art"}'); // artboard 0
+doc.free();
+```
+
+The wasm file is ~870 KB, most of it lopdf.
+
 ## What works
 
 - paths (`m l c v y h re`), fill/stroke/clip with both fill rules
