@@ -1,6 +1,27 @@
 //! Browser build: same converter, bytes in, svg strings out.
+//! Options and info go across as JSON strings to keep the bindings dumb.
 
+use serde_json::{Value, json};
 use wasm_bindgen::prelude::*;
+
+fn options(json: &str) -> Result<aivx::Options, JsError> {
+    let mut opts = aivx::Options::default();
+    if json.trim().is_empty() {
+        return Ok(opts);
+    }
+    let v: Value = serde_json::from_str(json)?;
+    if let Some(b) = v.get("box").and_then(Value::as_str) {
+        opts.page_box = b.parse().map_err(|e: String| JsError::new(&e))?;
+    }
+    if let Some(p) = v.get("precision").and_then(Value::as_u64) {
+        opts.precision = p as usize;
+    }
+    Ok(opts)
+}
+
+fn rect(r: &aivx::Rect) -> Value {
+    json!([r.x0, r.y0, r.x1, r.y1])
+}
 
 #[wasm_bindgen]
 pub fn page_count(data: &[u8]) -> Result<usize, JsError> {
@@ -8,11 +29,29 @@ pub fn page_count(data: &[u8]) -> Result<usize, JsError> {
     Ok(doc.page_count())
 }
 
-/// Convert one page (0-based) to SVG.
+/// Convert one page (0-based) to SVG. `opts` is JSON like {"box": "art", "precision": 2}.
 #[wasm_bindgen]
-pub fn convert(data: &[u8], page: usize) -> Result<String, JsError> {
+pub fn convert(data: &[u8], page: usize, opts: &str) -> Result<String, JsError> {
     let doc = aivx::Doc::from_bytes(data)?;
-    Ok(doc.page_svg(page)?)
+    Ok(doc.render(page, &options(opts)?)?)
+}
+
+/// Same as `aivx --info`, as JSON.
+#[wasm_bindgen]
+pub fn info(data: &[u8]) -> Result<String, JsError> {
+    let doc = aivx::Doc::from_bytes(data)?;
+    let pages: Vec<Value> = doc
+        .pages()
+        .iter()
+        .map(|p| json!({ "media": rect(&p.media), "crop": rect(&p.crop), "art": rect(&p.art), "rotate": p.rotate }))
+        .collect();
+    let layers: Vec<Value> = doc.layers().iter().map(|l| json!({ "name": l.name, "visible": l.visible })).collect();
+    let v = json!({
+        "illustrator": doc.illustrator().map(|ai| json!({ "creatorVersion": ai.creator_version })),
+        "pages": pages,
+        "layers": layers,
+    });
+    Ok(v.to_string())
 }
 
 #[wasm_bindgen]

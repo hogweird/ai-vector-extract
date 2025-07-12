@@ -11,7 +11,7 @@ async function handle(file) {
   try {
     const n = page_count(data);
     status.textContent = `${file.name}: ${n} page(s)`;
-    const svg = convert(data, 0);
+    const svg = convert(data, 0, "");
     const img = document.createElement("img");
     img.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
     out.append(img);

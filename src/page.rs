@@ -39,6 +39,21 @@ pub enum PageBox {
     Art,
 }
 
+impl std::str::FromStr for PageBox {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_ascii_lowercase().trim_end_matches("box") {
+            "media" => Ok(PageBox::Media),
+            "crop" => Ok(PageBox::Crop),
+            "bleed" => Ok(PageBox::Bleed),
+            "trim" => Ok(PageBox::Trim),
+            "art" | "artboard" => Ok(PageBox::Art),
+            _ => Err(format!("unknown page box {s:?}")),
+        }
+    }
+}
+
 pub struct PageBoxes {
     pub media: Rect,
     pub crop: Rect,
