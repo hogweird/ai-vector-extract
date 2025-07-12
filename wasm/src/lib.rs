@@ -23,23 +23,42 @@ fn rect(r: &aivx::Rect) -> Value {
     json!([r.x0, r.y0, r.x1, r.y1])
 }
 
+/// A parsed file. Parsing is the slow part, so keep it around between artboards.
 #[wasm_bindgen]
-pub fn page_count(data: &[u8]) -> Result<usize, JsError> {
-    let doc = aivx::Doc::from_bytes(data)?;
-    Ok(doc.page_count())
+pub struct Document {
+    doc: aivx::Doc,
 }
 
-/// Convert one page (0-based) to SVG. `opts` is JSON like {"box": "art", "precision": 2}.
+#[wasm_bindgen]
+impl Document {
+    #[wasm_bindgen(constructor)]
+    pub fn new(data: &[u8]) -> Result<Document, JsError> {
+        Ok(Document { doc: aivx::Doc::from_bytes(data)? })
+    }
+
+    #[wasm_bindgen(js_name = pageCount)]
+    pub fn page_count(&self) -> usize {
+        self.doc.page_count()
+    }
+
+    /// Convert one page (0-based) to SVG. `opts` is JSON like {"box": "art", "precision": 2}.
+    pub fn convert(&self, page: usize, opts: &str) -> Result<String, JsError> {
+        Ok(self.doc.render(page, &options(opts)?)?)
+    }
+
+    /// Same as `aivx --info`, as JSON.
+    pub fn info(&self) -> String {
+        info_json(&self.doc)
+    }
+}
+
+/// one-shot version for when you only want a single page
 #[wasm_bindgen]
 pub fn convert(data: &[u8], page: usize, opts: &str) -> Result<String, JsError> {
-    let doc = aivx::Doc::from_bytes(data)?;
-    Ok(doc.render(page, &options(opts)?)?)
+    Document::new(data)?.convert(page, opts)
 }
 
-/// Same as `aivx --info`, as JSON.
-#[wasm_bindgen]
-pub fn info(data: &[u8]) -> Result<String, JsError> {
-    let doc = aivx::Doc::from_bytes(data)?;
+fn info_json(doc: &aivx::Doc) -> String {
     let pages: Vec<Value> = doc
         .pages()
         .iter()
@@ -51,7 +70,7 @@ pub fn info(data: &[u8]) -> Result<String, JsError> {
         "pages": pages,
         "layers": layers,
     });
-    Ok(v.to_string())
+    v.to_string()
 }
 
 #[wasm_bindgen]
