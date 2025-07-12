@@ -30,3 +30,11 @@ flate2 = "1.1.1"
 # no rayon/chrono/time: not needed, and rayon doesn't belong in a wasm build
 lopdf = { version = "0.36", default-features = false }
 thiserror = "2.0.12"
+
+# web/build.sh uses this one; the default release profile stays tuned for speed
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
