@@ -212,3 +212,16 @@ fn limits() {
     let svg = doc.render(0, &small).unwrap();
     assert_eq!(svg.matches("<image ").count(), 1);
 }
+
+#[test]
+fn type0_text_with_to_unicode() {
+    let svg = Doc::from_bytes(&pdfgen::cid_text()).unwrap().page_svg(0).unwrap();
+    assert!(svg.contains(r#"<text transform="matrix(1 0 0 1 10 50)" font-family="'SourceSans', sans-serif""#), "{svg}");
+    assert!(svg.contains(">Hi</text>"));
+    // H is 600, i is 300 wide -> 9pt at 10pt size
+    assert!(svg.contains(r#"<text transform="matrix(1 0 0 1 19 50)""#));
+    assert!(svg.contains(">αβγ</text>"));
+    // 3 x 500 -> 15 more; unmapped CID shows as a replacement char at DW
+    assert!(svg.contains(r#"<text transform="matrix(1 0 0 1 34 50)""#));
+    assert!(svg.contains(">\u{fffd}</text>"));
+}

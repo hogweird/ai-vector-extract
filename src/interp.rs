@@ -284,7 +284,7 @@ impl<'a> Interp<'a> {
             match p {
                 TextPiece::Str(s) => {
                     for (ch, w, space) in font.glyphs(s) {
-                        text.push(ch);
+                        text.push_str(&ch);
                         tx += (w / 1000.0 * gs.font_size + gs.char_spacing + if space { gs.word_spacing } else { 0.0 })
                             * gs.h_scale;
                     }

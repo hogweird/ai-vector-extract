@@ -1,5 +1,6 @@
 //! Pull vector artwork out of PDF-compatible Illustrator files (and plain PDFs) as SVG.
 
+mod cmap;
 mod color;
 mod decode;
 mod function;

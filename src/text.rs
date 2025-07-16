@@ -1,8 +1,12 @@
 //! Text, approximately: we emit <text> elements in a similar system font at the
 //! right position. No glyph outlines, so it won't match the original exactly.
 
+use std::collections::HashMap;
+
 use lopdf::{Dictionary, Document, Object};
 
+use crate::cmap;
+use crate::decode;
 use crate::obj::num;
 
 /// one element of a TJ array (a Tj is just a single Str)
@@ -21,10 +25,23 @@ pub struct Font {
     first_char: usize,
     widths: Vec<f64>,
     missing_width: f64,
+    /// Type0: 2-byte codes, widths per CID
+    two_byte: bool,
+    cid_widths: HashMap<u32, f64>,
+    to_unicode: HashMap<u32, String>,
 }
 
 impl Font {
     pub fn load(doc: &Document, dict: &Dictionary) -> Font {
+        let two_byte = dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Type0");
+        // a Type0's useful bits are on its descendant
+        let descendant = dict
+            .get_deref(b"DescendantFonts", doc)
+            .ok()
+            .and_then(|o| o.as_array().ok())
+            .and_then(|a| a.first())
+            .and_then(|o| doc.dereference(o).ok())
+            .and_then(|(_, o)| o.as_dict().ok());
         let base = dict.get_deref(b"BaseFont", doc).ok().and_then(|o| o.as_name().ok()).unwrap_or(b"Helvetica");
         let base = String::from_utf8_lossy(base);
         // subset fonts look like ABCDEF+Name
@@ -57,23 +74,93 @@ impl Font {
             .and_then(|o| o.as_array().ok())
             .map(|a| a.iter().map(|w| doc.dereference(w).map(|(_, o)| num(o)).unwrap_or(0.0)).collect())
             .unwrap_or_default();
-        let descriptor = dict.get_deref(b"FontDescriptor", doc).ok().and_then(|o| o.as_dict().ok());
-        let missing_width = match descriptor.and_then(|d| d.get(b"MissingWidth").ok()).map(num) {
+        let descriptor = dict
+            .get_deref(b"FontDescriptor", doc)
+            .ok()
+            .or_else(|| descendant?.get_deref(b"FontDescriptor", doc).ok())
+            .and_then(|o| o.as_dict().ok());
+        let mut missing_width = match descriptor.and_then(|d| d.get(b"MissingWidth").ok()).map(num) {
             Some(w) if w > 0.0 => w,
             // no metrics at all (base 14 fonts often come without): guess
             _ if generic == "monospace" => 600.0,
             _ => 500.0,
         };
-        Font { family, bold, italic, encoding: encoding(doc, dict), first_char, widths, missing_width }
+        let mut cid_widths = HashMap::new();
+        if let Some(d) = descendant {
+            missing_width = d.get(b"DW").map(num).unwrap_or(1000.0);
+            if let Some(w) = d.get_deref(b"W", doc).ok().and_then(|o| o.as_array().ok()) {
+                cid_widths = parse_w(doc, w);
+            }
+        }
+        let to_unicode = dict
+            .get_deref(b"ToUnicode", doc)
+            .ok()
+            .and_then(|o| o.as_stream().ok())
+            .and_then(|s| decode::decode_all(s, 1 << 20))
+            .map(|d| cmap::parse_to_unicode(&d))
+            .unwrap_or_default();
+        Font {
+            family,
+            bold,
+            italic,
+            encoding: encoding(doc, dict),
+            first_char,
+            widths,
+            missing_width,
+            two_byte,
+            cid_widths,
+            to_unicode,
+        }
     }
 
-    /// bytes of a string operand -> (char, advance in glyph units/1000, is a space byte)
-    pub fn glyphs<'a>(&'a self, bytes: &'a [u8]) -> impl Iterator<Item = (char, f64, bool)> + 'a {
-        bytes.iter().map(move |&b| {
+    /// bytes of a string operand -> (text, advance in glyph units/1000, is a single-byte space)
+    pub fn glyphs<'a>(&'a self, bytes: &'a [u8]) -> Box<dyn Iterator<Item = (String, f64, bool)> + 'a> {
+        if self.two_byte {
+            // Identity-H and friends. Other CMaps can mix 1- and 2-byte codes, not handled.
+            return Box::new(bytes.chunks(2).map(move |c| {
+                let code = (c[0] as u32) << 8 | *c.get(1).unwrap_or(&0) as u32;
+                let text = self.to_unicode.get(&code).cloned().unwrap_or_else(|| '\u{fffd}'.to_string());
+                let w = self.cid_widths.get(&code).copied().unwrap_or(self.missing_width);
+                (text, w, false)
+            }));
+        }
+        Box::new(bytes.iter().map(move |&b| {
             let w = (b as usize).checked_sub(self.first_char).and_then(|i| self.widths.get(i)).copied();
-            (self.encoding[b as usize], w.unwrap_or(self.missing_width), b == 32)
-        })
+            let text = match self.to_unicode.get(&(b as u32)) {
+                Some(t) => t.clone(),
+                None => self.encoding[b as usize].to_string(),
+            };
+            (text, w.unwrap_or(self.missing_width), b == 32)
+        }))
     }
+}
+
+/// CID widths: `[c [w1 w2 ...]]` or `[c_first c_last w]`, repeated
+fn parse_w(doc: &Document, w: &[Object]) -> HashMap<u32, f64> {
+    let mut out = HashMap::new();
+    let mut i = 0;
+    let val = |o: &Object| doc.dereference(o).map(|(_, o)| o.clone()).unwrap_or(Object::Null);
+    while i + 1 < w.len() {
+        let first = num(&val(&w[i])).max(0.0) as u32;
+        match val(&w[i + 1]) {
+            Object::Array(ws) => {
+                for (k, x) in ws.iter().enumerate() {
+                    out.insert(first + k as u32, num(x));
+                }
+                i += 2;
+            }
+            last if i + 2 < w.len() => {
+                let last = (num(&last).max(0.0) as u32).min(first.saturating_add(0xffff));
+                let width = num(&val(&w[i + 2]));
+                for c in first..=last {
+                    out.insert(c, width);
+                }
+                i += 3;
+            }
+            _ => break,
+        }
+    }
+    out
 }
 
 fn encoding(doc: &Document, font: &Dictionary) -> Vec<char> {

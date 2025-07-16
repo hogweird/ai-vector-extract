@@ -575,3 +575,30 @@ pub fn stitched_shading() -> Vec<u8> {
     p.resources.set("Shading", dictionary! { "A" => rgb, "B" => squared });
     build(vec![p])
 }
+
+/// Identity-H Type0 font with a ToUnicode cmap and CID widths, the way most
+/// tools embed text these days
+pub fn cid_text() -> Vec<u8> {
+    let mut b = Builder::new();
+    let cmap = b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap
+1 begincodespacerange <0000> <FFFF> endcodespacerange
+2 beginbfchar <0001> <0048> <0002> <0069> endbfchar
+1 beginbfrange <0003> <0005> <03B1> endbfrange
+endcmap end end";
+    let to_unicode =
+        b.add(Stream::new(dictionary! { "Filter" => "FlateDecode" }, deflate(cmap)).with_compression(false));
+    let descendant = b.add(dictionary! {
+        "Type" => "Font", "Subtype" => "CIDFontType2", "BaseFont" => "ABCDEF+SourceSans-Regular",
+        "CIDSystemInfo" => dictionary! { "Registry" => Object::string_literal("Adobe"), "Ordering" => Object::string_literal("Identity"), "Supplement" => 0 },
+        "DW" => 1000,
+        "W" => vec![1.into(), vec![600.into(), 300.into()].into(), 3.into(), 5.into(), 500.into()],
+    });
+    let font = b.add(dictionary! {
+        "Type" => "Font", "Subtype" => "Type0", "BaseFont" => "ABCDEF+SourceSans-Regular",
+        "Encoding" => "Identity-H", "DescendantFonts" => vec![descendant.into()], "ToUnicode" => to_unicode,
+    });
+    let mut p = PageSpec::new([0, 0, 200, 100], "BT /F1 10 Tf 10 50 Td <00010002> Tj <000300040005> Tj <0009> Tj ET");
+    p.resources.set("Font", dictionary! { "F1" => font });
+    b.page(p);
+    b.finish()
+}
