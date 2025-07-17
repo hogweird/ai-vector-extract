@@ -46,11 +46,15 @@ pub struct Options {
     pub limits: Limits,
     /// decimals in coordinates, 3 is plenty for artwork in points
     pub precision: usize,
+    /// emit <text> elements
+    pub text: bool,
+    /// embed images
+    pub images: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { page_box: PageBox::default(), limits: Limits::default(), precision: 3 }
+        Options { page_box: PageBox::default(), limits: Limits::default(), precision: 3, text: true, images: true }
     }
 }
 
@@ -171,7 +175,7 @@ impl Doc {
         let content = Content::decode(&raw)?;
         let resources = page::inherited(&self.pdf, page, b"Resources").and_then(|r| r.as_dict().ok());
         let mut out = svg::SvgWriter::new(self.hidden.clone());
-        interp::render(&self.pdf, resources, &content.operations, base, (w, h), opts.limits, &mut out)?;
+        interp::render(&self.pdf, resources, &content.operations, base, (w, h), opts, &mut out)?;
         Ok(out.finish(w, h))
     }
 }

@@ -28,6 +28,12 @@ struct Args {
     /// page box used as the svg viewport
     #[arg(long = "box", value_enum, default_value = "crop")]
     page_box: BoxArg,
+    /// leave text out
+    #[arg(long)]
+    no_text: bool,
+    /// leave images out
+    #[arg(long)]
+    no_images: bool,
     /// decimals in coordinates
     #[arg(long, default_value_t = 3)]
     precision: usize,
@@ -127,6 +133,8 @@ fn main() -> Result<()> {
             BoxArg::Art => aivx::PageBox::Art,
         },
         precision: args.precision,
+        text: !args.no_text,
+        images: !args.no_images,
         ..Default::default()
     };
 

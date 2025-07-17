@@ -16,7 +16,7 @@ use crate::path::Path;
 use crate::shading;
 use crate::svg::{SvgWriter, num as fnum};
 use crate::text::{self, Font, TextPiece};
-use crate::{Error, Limits};
+use crate::{Error, Limits, Options};
 
 pub fn render(
     doc: &Document,
@@ -24,10 +24,20 @@ pub fn render(
     ops: &[Operation],
     base: Matrix,
     size: (f64, f64),
-    limits: Limits,
+    opts: &Options,
     out: &mut SvgWriter,
 ) -> Result<(), Error> {
-    let mut it = Interp { doc, out, forms: vec![], size, limits, ops_left: limits.max_ops };
+    let limits = opts.limits;
+    let mut it = Interp {
+        doc,
+        out,
+        forms: vec![],
+        size,
+        limits,
+        ops_left: limits.max_ops,
+        text: opts.text,
+        images: opts.images,
+    };
     it.run(resources, ops, GState::new(base));
     if it.ops_left == 0 {
         return Err(Error::Limit("too many content stream operators"));
@@ -45,6 +55,8 @@ struct Interp<'a> {
     limits: Limits,
     /// counts down per operator, across forms too
     ops_left: usize,
+    text: bool,
+    images: bool,
 }
 
 impl<'a> Interp<'a> {
@@ -278,6 +290,8 @@ impl<'a> Interp<'a> {
     /// Emit one <text> for a show operator, returns the horizontal advance in text space.
     fn show_text(&mut self, gs: &GState, tm: &Matrix, pieces: &[TextPiece]) -> f64 {
         let Some(font) = gs.font.clone() else { return 0.0 };
+        // even with text off the advance matters for anything that follows
+        let emit = self.text;
         let mut text = String::new();
         let mut tx = 0.0;
         for p in pieces {
@@ -299,7 +313,7 @@ impl<'a> Interp<'a> {
             }
         }
         // 3 = invisible (OCR layers etc), 7 = clip only
-        if text.trim().is_empty() || gs.render_mode == 3 || gs.render_mode == 7 {
+        if !emit || text.trim().is_empty() || gs.render_mode == 3 || gs.render_mode == 7 {
             return tx;
         }
         // glyph space is y-up, svg text is y-down
@@ -386,7 +400,7 @@ impl<'a> Interp<'a> {
                 self.run(res, &content.operations, fgs);
                 self.forms.pop();
             }
-            Ok(b"Image") => {
+            Ok(b"Image") if self.images => {
                 // stencil masks take the current fill colour, so no sharing for those
                 let cached = if image::is_stencil(stream) { None } else { self.out.image_id(id) };
                 let img = match cached {

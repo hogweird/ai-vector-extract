@@ -602,3 +602,16 @@ endcmap end end";
     b.page(p);
     b.finish()
 }
+
+/// simple font whose ToUnicode disagrees with its encoding (ligatures, mostly)
+pub fn to_unicode_simple() -> Vec<u8> {
+    let mut b = Builder::new();
+    let cmap = b"begincmap 1 beginbfchar <41> <00660066> endbfchar endcmap";
+    let tu = b.add(Stream::new(dictionary! {}, cmap.to_vec()));
+    let mut f = fixed_width_font("Lig");
+    f.set("ToUnicode", tu);
+    let mut p = PageSpec::new([0, 0, 100, 50], "BT /F1 10 Tf 5 20 Td (AB) Tj ET");
+    p.resources.set("Font", dictionary! { "F1" => f });
+    b.page(p);
+    b.finish()
+}

@@ -225,3 +225,20 @@ fn type0_text_with_to_unicode() {
     assert!(svg.contains(r#"<text transform="matrix(1 0 0 1 34 50)""#));
     assert!(svg.contains(">\u{fffd}</text>"));
 }
+
+#[test]
+fn to_unicode_beats_encoding() {
+    let svg = Doc::from_bytes(&pdfgen::to_unicode_simple()).unwrap().page_svg(0).unwrap();
+    assert!(svg.contains(">ffB</text>"), "{svg}");
+}
+
+#[test]
+fn text_and_images_can_be_left_out() {
+    use aivx::Options;
+    let doc = Doc::from_bytes(&pdfgen::text()).unwrap();
+    let svg = doc.render(0, &Options { text: false, ..Default::default() }).unwrap();
+    assert!(!svg.contains("<text"));
+    let doc = Doc::from_bytes(&pdfgen::images()).unwrap();
+    let svg = doc.render(0, &Options { images: false, ..Default::default() }).unwrap();
+    assert!(!svg.contains("<image") && !svg.contains("<use"));
+}
