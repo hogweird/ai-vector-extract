@@ -1,6 +1,12 @@
 use lopdf::{Dictionary, Document, Object};
 
+use crate::function::Function;
 use crate::obj::nums;
+
+/// gray = 1 - tint
+fn invert() -> Function {
+    Function::Exponential { domain: [0.0, 1.0], c0: vec![1.0], c1: vec![0.0], n: 1.0 }
+}
 
 /// Naive CMYK -> RGB. No ICC profiles, so print-heavy .ai files will look a bit off.
 pub fn cmyk_to_rgb(c: f64, m: f64, y: f64, k: f64) -> [f64; 3] {
@@ -25,8 +31,22 @@ pub enum ColorSpace {
     Gray,
     Rgb,
     Cmyk,
-    Lab { white: [f64; 3], range: [f64; 4] },
-    Indexed { base: Box<ColorSpace>, hival: usize, lookup: Vec<u8> },
+    Lab {
+        white: [f64; 3],
+        range: [f64; 4],
+    },
+    Indexed {
+        base: Box<ColorSpace>,
+        hival: usize,
+        lookup: Vec<u8>,
+    },
+    /// Separation (n = 1) and DeviceN: tints go through `tint` into `alt`.
+    /// tint = None when the function couldn't be parsed: fall back to a grey ramp.
+    Tint {
+        n: usize,
+        alt: Box<ColorSpace>,
+        tint: Option<Function>,
+    },
     Pattern,
 }
 
@@ -34,6 +54,7 @@ impl ColorSpace {
     pub fn components(&self) -> usize {
         match self {
             ColorSpace::Gray | ColorSpace::Indexed { .. } => 1,
+            ColorSpace::Tint { n, .. } => *n,
             ColorSpace::Rgb | ColorSpace::Lab { .. } => 3,
             ColorSpace::Cmyk => 4,
             ColorSpace::Pattern => 0,
@@ -45,6 +66,8 @@ impl ColorSpace {
         match self {
             ColorSpace::Cmyk => vec![0.0, 0.0, 0.0, 1.0],
             ColorSpace::Lab { .. } => vec![0.0, 0.0, 0.0],
+            // full tint
+            ColorSpace::Tint { n, .. } => vec![1.0; *n],
             cs => vec![0.0; cs.components()],
         }
     }
@@ -74,6 +97,8 @@ impl ColorSpace {
                 };
                 base.to_rgb(&comps)
             }
+            ColorSpace::Tint { alt, tint: Some(f), .. } => alt.to_rgb(&f.eval(c)),
+            ColorSpace::Tint { tint: None, .. } => [1.0 - g(0).clamp(0.0, 1.0); 3],
             ColorSpace::Pattern => [0.5; 3],
         }
     }
@@ -129,6 +154,24 @@ impl ColorSpace {
                         };
                         Some(ColorSpace::Indexed { base: Box::new(base), hival, lookup })
                     }
+                    b"Separation" | b"DeviceN" => {
+                        let n = if family == b"Separation" {
+                            // /All is registration colour (prints on every plate): call it black
+                            if param(1)?.as_name().ok() == Some(b"All") {
+                                return Some(ColorSpace::Tint {
+                                    n: 1,
+                                    alt: Box::new(ColorSpace::Gray),
+                                    tint: Some(invert()),
+                                });
+                            }
+                            1
+                        } else {
+                            param(1)?.as_array().ok()?.len().max(1)
+                        };
+                        let alt = ColorSpace::resolve(doc, resources, param(2)?)?;
+                        let tint = param(3).and_then(|f| Function::parse(doc, f));
+                        Some(ColorSpace::Tint { n, alt: Box::new(alt), tint })
+                    }
                     b"Pattern" => Some(ColorSpace::Pattern),
                     _ => None,
                 }
@@ -156,6 +199,17 @@ mod tests {
         assert_eq!(cs.to_rgb(&[1.0]), [0.0, 0.0, 1.0]);
         // out of range clamps to hival
         assert_eq!(cs.to_rgb(&[7.0]), [0.0, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn separation() {
+        let orange =
+            Function::Exponential { domain: [0.0, 1.0], c0: vec![0.0; 4], c1: vec![0.0, 0.5, 1.0, 0.0], n: 1.0 };
+        let cs = ColorSpace::Tint { n: 1, alt: Box::new(ColorSpace::Cmyk), tint: Some(orange) };
+        assert_eq!(cs.to_rgb(&[1.0]), [1.0, 0.5, 0.0]);
+        assert_eq!(cs.to_rgb(&[0.0]), [1.0, 1.0, 1.0]);
+        let unknown = ColorSpace::Tint { n: 1, alt: Box::new(ColorSpace::Cmyk), tint: None };
+        assert_eq!(unknown.to_rgb(&[0.25]), [0.75; 3]);
     }
 
     #[test]

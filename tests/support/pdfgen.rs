@@ -615,3 +615,39 @@ pub fn to_unicode_simple() -> Vec<u8> {
     b.page(p);
     b.finish()
 }
+
+/// spot colours: a Separation with an exponential tint transform, a DeviceN of two
+/// inks, and /All (registration)
+pub fn spot_colours() -> Vec<u8> {
+    let pantone = Object::Array(vec![
+        "Separation".into(),
+        "PANTONE_Orange_021_C".into(),
+        "DeviceCMYK".into(),
+        dictionary! {
+            "FunctionType" => 2, "Domain" => vec![0.into(), 1.into()],
+            "C0" => vec![0.into(), 0.into(), 0.into(), 0.into()],
+            "C1" => vec![0.into(), 0.5.into(), 1.into(), 0.into()], "N" => 1,
+        }
+        .into(),
+    ]);
+    // two inks into rgb: (a, b) -> (a, b, 0) via a pair of 1-in functions isn't allowed for
+    // DeviceN (needs n inputs), so use an array of functions that only read the first input
+    let duo = Object::Array(vec![
+        "DeviceN".into(),
+        vec!["Cyan".into(), "Spot".into()].into(),
+        "DeviceRGB".into(),
+        vec![
+            dictionary! { "FunctionType" => 2, "Domain" => vec![0.into(), 1.into()], "C0" => vec![1.into()], "C1" => vec![0.into()], "N" => 1 }.into(),
+            dictionary! { "FunctionType" => 2, "Domain" => vec![0.into(), 1.into()], "C0" => vec![1.into()], "C1" => vec![1.into()], "N" => 1 }.into(),
+            dictionary! { "FunctionType" => 2, "Domain" => vec![0.into(), 1.into()], "C0" => vec![1.into()], "C1" => vec![1.into()], "N" => 1 }.into(),
+        ]
+        .into(),
+    ]);
+    let all = Object::Array(vec!["Separation".into(), "All".into(), "DeviceCMYK".into(), dictionary! {}.into()]);
+    let mut p = PageSpec::new(
+        [0, 0, 150, 50],
+        "/CS0 cs 1 scn 0 0 50 50 re f /CS1 cs 1 0.5 scn 50 0 50 50 re f /CS2 cs 0.5 scn 100 0 50 50 re f",
+    );
+    p.resources.set("ColorSpace", dictionary! { "CS0" => pantone, "CS1" => duo, "CS2" => all });
+    build(vec![p])
+}

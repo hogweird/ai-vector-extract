@@ -88,7 +88,7 @@ fn stops(func: &Function, cs: &ColorSpace, t0: f64, t1: f64) -> Vec<(f64, [f64; 
     }
     ts.sort_by(|a, b| a.total_cmp(b));
     ts.dedup();
-    let all: Vec<(f64, [f64; 3])> = ts.iter().map(|&o| (o, cs.to_rgb(&func.eval(t0 + o * span)))).collect();
+    let all: Vec<(f64, [f64; 3])> = ts.iter().map(|&o| (o, cs.to_rgb(&func.eval(&[t0 + o * span])))).collect();
 
     let mut out = vec![all[0]];
     for i in 1..all.len() - 1 {

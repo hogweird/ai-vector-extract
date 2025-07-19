@@ -4,7 +4,7 @@ use lopdf::{Document, Object};
 
 use crate::obj::{num, nums};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Function {
     /// type 2: C0 + x^N * (C1 - C0)
     Exponential { domain: [f64; 2], c0: Vec<f64>, c1: Vec<f64>, n: f64 },
@@ -57,7 +57,9 @@ impl Function {
         }
     }
 
-    pub fn eval(&self, x: f64) -> Vec<f64> {
+    /// inputs -> outputs; the 1-in functions only look at the first input
+    pub fn eval(&self, input: &[f64]) -> Vec<f64> {
+        let x = input.first().copied().unwrap_or(0.0);
         match self {
             Function::Exponential { domain, c0, c1, n } => {
                 let x = x.clamp(domain[0], domain[1]);
@@ -71,9 +73,9 @@ impl Function {
                 let hi = if k == bounds.len() { domain[1] } else { bounds[k] };
                 let (e0, e1) = (encode[2 * k], encode[2 * k + 1]);
                 let t = if hi > lo { e0 + (x - lo) * (e1 - e0) / (hi - lo) } else { e0 };
-                funcs[k].eval(t)
+                funcs[k].eval(&[t])
             }
-            Function::Multi(fs) => fs.iter().map(|f| f.eval(x).first().copied().unwrap_or(0.0)).collect(),
+            Function::Multi(fs) => fs.iter().map(|f| f.eval(input).first().copied().unwrap_or(0.0)).collect(),
         }
     }
 
@@ -102,8 +104,8 @@ mod tests {
     #[test]
     fn exponential() {
         let f = Function::Exponential { domain: [0.0, 1.0], c0: vec![1.0, 0.0], c1: vec![0.0, 1.0], n: 1.0 };
-        assert_eq!(f.eval(0.25), [0.75, 0.25]);
-        assert_eq!(f.eval(7.0), [0.0, 1.0]);
+        assert_eq!(f.eval(&[0.25]), [0.75, 0.25]);
+        assert_eq!(f.eval(&[7.0]), [0.0, 1.0]);
     }
 
     #[test]
@@ -116,9 +118,9 @@ mod tests {
             // second half runs backwards
             encode: vec![0.0, 1.0, 1.0, 0.0],
         };
-        assert_eq!(f.eval(0.25), [0.5]);
-        assert_eq!(f.eval(0.5), [1.0]);
-        assert_eq!(f.eval(0.75), [0.5]);
-        assert_eq!(f.eval(1.0), [0.0]);
+        assert_eq!(f.eval(&[0.25]), [0.5]);
+        assert_eq!(f.eval(&[0.5]), [1.0]);
+        assert_eq!(f.eval(&[0.75]), [0.5]);
+        assert_eq!(f.eval(&[1.0]), [0.0]);
     }
 }
