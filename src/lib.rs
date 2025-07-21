@@ -14,6 +14,7 @@ mod obj;
 mod page;
 mod path;
 mod png;
+mod psfunc;
 mod shading;
 mod svg;
 mod text;

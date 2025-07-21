@@ -2,7 +2,9 @@
 
 use lopdf::{Document, Object};
 
+use crate::decode;
 use crate::obj::{num, nums};
+use crate::psfunc;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Function {
@@ -12,6 +14,8 @@ pub enum Function {
     Stitching { domain: [f64; 2], funcs: Vec<Function>, bounds: Vec<f64>, encode: Vec<f64> },
     /// an array of 1-out functions, one per colour component
     Multi(Vec<Function>),
+    /// type 4: PostScript calculator
+    PostScript { domain: Vec<f64>, range: Vec<f64>, prog: Vec<psfunc::Op> },
 }
 
 impl Function {
@@ -34,7 +38,8 @@ impl Function {
             }
             _ => return None,
         };
-        let domain = nums(dict, b"Domain").filter(|d| d.len() >= 2).map(|d| [d[0], d[1]]).unwrap_or([0.0, 1.0]);
+        let full_domain = nums(dict, b"Domain").unwrap_or_default();
+        let domain = Some(&full_domain).filter(|d| d.len() >= 2).map(|d| [d[0], d[1]]).unwrap_or([0.0, 1.0]);
         match dict.get(b"FunctionType").and_then(Object::as_i64).ok()? {
             2 => {
                 let c0 = nums(dict, b"C0").unwrap_or(vec![0.0]);
@@ -52,6 +57,13 @@ impl Function {
                     return None;
                 }
                 Some(Function::Stitching { domain, funcs, bounds, encode })
+            }
+            4 => {
+                let Object::Stream(s) = obj else { return None };
+                let src = decode::decode_all(s, 1 << 20)?;
+                let prog = psfunc::parse(&src)?;
+                let range = nums(dict, b"Range").unwrap_or_default();
+                Some(Function::PostScript { domain: full_domain, range, prog })
             }
             _ => None,
         }
@@ -76,6 +88,26 @@ impl Function {
                 funcs[k].eval(&[t])
             }
             Function::Multi(fs) => fs.iter().map(|f| f.eval(input).first().copied().unwrap_or(0.0)).collect(),
+            Function::PostScript { domain, range, prog } => {
+                let clipped: Vec<f64> = input
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &v)| match (domain.get(2 * i), domain.get(2 * i + 1)) {
+                        (Some(&lo), Some(&hi)) => v.clamp(lo.min(hi), hi.max(lo)),
+                        _ => v,
+                    })
+                    .collect();
+                // a broken program gives black-ish zeros rather than an error
+                let mut out = psfunc::run(prog, &clipped).unwrap_or_default();
+                let n = range.len() / 2;
+                if n > 0 {
+                    out.resize(n, 0.0);
+                    for (i, v) in out.iter_mut().enumerate() {
+                        *v = v.clamp(range[2 * i], range[2 * i + 1]);
+                    }
+                }
+                out
+            }
         }
     }
 
@@ -93,6 +125,7 @@ impl Function {
             Function::Exponential { n, .. } => *n == 1.0,
             Function::Stitching { funcs, .. } => funcs.iter().all(Function::is_linear),
             Function::Multi(fs) => fs.iter().all(Function::is_linear),
+            Function::PostScript { .. } => false,
         }
     }
 }
