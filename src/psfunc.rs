@@ -327,3 +327,63 @@ fn exec(prog: &[Op], st: &mut Vec<V>, depth: usize) -> Option<()> {
     }
     Some(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn eval(src: &str, input: &[f64]) -> Vec<f64> {
+        run(&parse(src.as_bytes()).expect("parse"), input).expect("run")
+    }
+
+    #[test]
+    fn arithmetic() {
+        assert_eq!(eval("{ 2 mul 1 add }", &[3.0]), [7.0]);
+        assert_eq!(eval("{ 7 2 idiv 7 2 mod }", &[]), [3.0, 1.0]);
+        assert_eq!(eval("{ 2 sqrt dup mul round }", &[]), [2.0]);
+        assert_eq!(eval("{ 90 sin 0 cos add }", &[]), [2.0]);
+        assert_eq!(eval("{ 1 1 atan }", &[]), [45.0]);
+        // no division by zero panics
+        assert_eq!(eval("{ 1 0 div }", &[]), [0.0]);
+    }
+
+    #[test]
+    fn stack_ops() {
+        assert_eq!(eval("{ exch }", &[1.0, 2.0]), [2.0, 1.0]);
+        assert_eq!(eval("{ 2 copy }", &[1.0, 2.0]), [1.0, 2.0, 1.0, 2.0]);
+        assert_eq!(eval("{ 1 index }", &[1.0, 2.0]), [1.0, 2.0, 1.0]);
+        assert_eq!(eval("{ 3 1 roll }", &[1.0, 2.0, 3.0]), [3.0, 1.0, 2.0]);
+        assert_eq!(eval("{ 3 -1 roll }", &[1.0, 2.0, 3.0]), [2.0, 3.0, 1.0]);
+        assert_eq!(eval("{ pop }", &[1.0, 2.0]), [1.0]);
+    }
+
+    #[test]
+    fn conditionals() {
+        let prog = "{ dup 0.5 gt { pop 1 } { 2 mul } ifelse }";
+        assert_eq!(eval(prog, &[0.75]), [1.0]);
+        assert_eq!(eval(prog, &[0.25]), [0.5]);
+        assert_eq!(eval("{ dup 0 eq { pop 9 } if }", &[0.0]), [9.0]);
+        assert_eq!(eval("{ true false or not }", &[]), [0.0]);
+        assert_eq!(eval("{ 1 4 bitshift 12 3 and }", &[]), [16.0, 0.0]);
+    }
+
+    #[test]
+    fn spot_colour_tint_transform() {
+        // the shape Illustrator writes for a CMYK spot: tint -> c m y k
+        let prog = "{dup 0 mul exch dup 0.5 mul exch dup 1 mul exch 0 mul}";
+        assert_eq!(eval(prog, &[1.0]), [0.0, 0.5, 1.0, 0.0]);
+        assert_eq!(eval(prog, &[0.5]), [0.0, 0.25, 0.5, 0.0]);
+    }
+
+    #[test]
+    fn garbage_is_rejected() {
+        assert!(parse(b"{ 1 2 frobnicate }").is_none());
+        assert!(parse(b"{ 1 2 add").is_none());
+        assert!(parse(b"1 2 add").is_none());
+        assert!(run(&parse(b"{ add }").unwrap(), &[]).is_none());
+        assert!(run(&parse(b"{ 5 index }").unwrap(), &[1.0]).is_none());
+        // stack bomb
+        let bomb = format!("{{ {} }}", "dup ".repeat(500));
+        assert!(run(&parse(bomb.as_bytes()).unwrap(), &[1.0]).is_none());
+    }
+}

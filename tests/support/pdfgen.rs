@@ -644,10 +644,22 @@ pub fn spot_colours() -> Vec<u8> {
         .into(),
     ]);
     let all = Object::Array(vec!["Separation".into(), "All".into(), "DeviceCMYK".into(), dictionary! {}.into()]);
+    let mut b = Builder::new();
+    // same orange, as a type 4 function, the way Illustrator writes it
+    let ps = b.add(Stream::new(
+        dictionary! {
+            "FunctionType" => 4, "Domain" => vec![0.into(), 1.into()],
+            "Range" => vec![0.into(), 1.into(), 0.into(), 1.into(), 0.into(), 1.into(), 0.into(), 1.into()],
+        },
+        b"{dup 0 mul exch dup 0.5 mul exch dup 1 mul exch 0 mul}".to_vec(),
+    ));
+    let ps_spot = Object::Array(vec!["Separation".into(), "Orange".into(), "DeviceCMYK".into(), ps.into()]);
     let mut p = PageSpec::new(
-        [0, 0, 150, 50],
-        "/CS0 cs 1 scn 0 0 50 50 re f /CS1 cs 1 0.5 scn 50 0 50 50 re f /CS2 cs 0.5 scn 100 0 50 50 re f",
+        [0, 0, 200, 50],
+        "/CS0 cs 1 scn 0 0 50 50 re f /CS1 cs 1 0.5 scn 50 0 50 50 re f /CS2 cs 0.5 scn 100 0 50 50 re f
+         /CS3 cs 0.5 scn 150 0 50 50 re f",
     );
-    p.resources.set("ColorSpace", dictionary! { "CS0" => pantone, "CS1" => duo, "CS2" => all });
-    build(vec![p])
+    p.resources.set("ColorSpace", dictionary! { "CS0" => pantone, "CS1" => duo, "CS2" => all, "CS3" => ps_spot });
+    b.page(p);
+    b.finish()
 }

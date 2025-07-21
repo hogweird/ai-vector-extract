@@ -247,5 +247,6 @@ fn text_and_images_can_be_left_out() {
 fn spot_colours() {
     let svg = Doc::from_bytes(&pdfgen::spot_colours()).unwrap().page_svg(0).unwrap();
     let fills: Vec<&str> = svg.split(r#"fill=""#).skip(1).map(|s| &s[..7]).collect();
-    assert_eq!(fills, ["#ff8000", "#00ffff", "#808080"], "{svg}");
+    // last one: type 4 tint transform at half tint
+    assert_eq!(fills, ["#ff8000", "#00ffff", "#808080", "#ffbf80"], "{svg}");
 }
