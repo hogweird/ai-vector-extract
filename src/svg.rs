@@ -207,6 +207,13 @@ impl SvgWriter {
         self.images.iter().find(|(k, _)| *k == key).map(|(_, id)| id.clone())
     }
 
+    /// inline images have no object id to share by
+    pub fn add_inline_image(&mut self, mime: &str, data: &[u8]) -> String {
+        let id = self.add_image((0, 0), mime, data);
+        self.images.pop();
+        id
+    }
+
     /// unit-square image in defs, placed later with `use_image`
     pub fn add_image(&mut self, key: (u32, u16), mime: &str, data: &[u8]) -> String {
         self.next_id += 1;

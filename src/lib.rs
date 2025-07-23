@@ -10,6 +10,7 @@ mod illustrator;
 mod image;
 mod interp;
 pub mod layers;
+mod lexer;
 mod obj;
 mod page;
 mod path;
@@ -21,7 +22,6 @@ mod text;
 
 use std::collections::HashSet;
 
-use lopdf::content::Content;
 use lopdf::{Document, ObjectId};
 
 pub use crate::geom::Rect;
@@ -173,10 +173,10 @@ impl Doc {
                 }
             }
         }
-        let content = Content::decode(&raw)?;
+        let ops = lexer::parse(&raw);
         let resources = page::inherited(&self.pdf, page, b"Resources").and_then(|r| r.as_dict().ok());
         let mut out = svg::SvgWriter::new(self.hidden.clone());
-        interp::render(&self.pdf, resources, &content.operations, base, (w, h), opts, &mut out)?;
+        interp::render(&self.pdf, resources, &ops, base, (w, h), opts, &mut out)?;
         Ok(out.finish(w, h))
     }
 }

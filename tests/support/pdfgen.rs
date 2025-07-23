@@ -663,3 +663,26 @@ pub fn spot_colours() -> Vec<u8> {
     b.page(p);
     b.finish()
 }
+
+/// inline images: raw gray, AHx+Fl filtered rgb (lopdf's parser gives up on that one),
+/// and a stencil mask, between normal path operators
+pub fn inline_images() -> Vec<u8> {
+    let hex: String = deflate(&[255, 0, 0, 0, 0, 255]).iter().map(|b| format!("{b:02x}")).collect();
+    let mut content: Vec<u8> = vec![];
+    content.extend_from_slice(b"1 0 0 rg 0 0 10 10 re f\n");
+    content.extend_from_slice(b"q 20 0 0 20 10 10 cm BI /W 2 /H 2 /BPC 8 /CS /G ID ");
+    content.extend_from_slice(&[0x00, 0x40, 0x80, 0xff]);
+    content.extend_from_slice(b" EI Q\n");
+    content.extend_from_slice(
+        format!("q 20 0 0 20 40 10 cm BI /W 2 /H 1 /BPC 8 /CS /RGB /F [/AHx /Fl] ID {hex}> EI Q\n").as_bytes(),
+    );
+    content.extend_from_slice(b"0 0 1 rg q 20 0 0 20 70 10 cm BI /IM true /W 8 /H 1 /D [1 0] ID ");
+    content.push(0xaa);
+    content.extend_from_slice(b" EI Q\n0 g 90 0 10 10 re f");
+
+    let mut b = Builder::new();
+    let id = b.page(PageSpec::new([0, 0, 100, 50], ""));
+    let cid = b.doc.get_dictionary(id).unwrap().get(b"Contents").unwrap().as_reference().unwrap();
+    b.doc.objects.insert(cid, Stream::new(dictionary! {}, content).into());
+    b.finish()
+}

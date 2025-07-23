@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use lopdf::content::{Content, Operation};
+use lopdf::content::Operation;
 use lopdf::{Dictionary, Document, Object, ObjectId};
 
 use crate::color::ColorSpace;
@@ -11,6 +11,7 @@ use crate::decode;
 use crate::geom::Matrix;
 use crate::gstate::GState;
 use crate::image;
+use crate::lexer;
 use crate::obj::{self, num, text_string};
 use crate::path::Path;
 use crate::shading;
@@ -277,6 +278,11 @@ impl<'a> Interp<'a> {
                         self.out.path(&format!("M0 0 H{} V{} H0 Z", fnum(w), fnum(h)), &attrs);
                     }
                 }
+                "BI" if self.images => {
+                    if let Some(Object::Stream(s)) = op.operands.first() {
+                        self.inline_image(resources, s, &gs);
+                    }
+                }
                 "Do" => {
                     if let Some(name) = op.operands.first().and_then(|o| o.as_name().ok()) {
                         self.xobject(resources, name, &gs);
@@ -367,6 +373,31 @@ impl<'a> Interp<'a> {
         Some(self.out.gradient(&g, &m.then(base)))
     }
 
+    fn inline_image(&mut self, resources: Option<&'a Dictionary>, s: &lopdf::Stream, gs: &GState) {
+        // inline images use abbreviated keys; values like /G or /Fl are understood further down
+        let mut dict = Dictionary::new();
+        for (k, v) in s.dict.iter() {
+            let key: &[u8] = match k.as_slice() {
+                b"W" => b"Width",
+                b"H" => b"Height",
+                b"BPC" => b"BitsPerComponent",
+                b"CS" => b"ColorSpace",
+                b"IM" => b"ImageMask",
+                b"D" => b"Decode",
+                b"F" => b"Filter",
+                b"DP" => b"DecodeParms",
+                b"I" => b"Interpolate",
+                other => other,
+            };
+            dict.set(key, v.clone());
+        }
+        let full = lopdf::Stream::new(dict, s.content.clone());
+        let Some(e) = image::decode(self.doc, resources, &full, gs.fill, &self.limits) else { return };
+        let img = self.out.add_inline_image(e.mime, &e.data);
+        let m = Matrix::new(1.0, 0.0, 0.0, -1.0, 0.0, 1.0).then(&gs.ctm);
+        self.out.use_image(&img, &m, gs.clip.as_deref());
+    }
+
     fn xobject(&mut self, resources: Option<&'a Dictionary>, name: &[u8], gs: &GState) {
         let doc = self.doc;
         let Some(xobjs) = resources.and_then(|r| r.get_deref(b"XObject", doc).ok()).and_then(|o| o.as_dict().ok())
@@ -395,9 +426,9 @@ impl<'a> Interp<'a> {
                 // forms without their own resources use the page's (old pdfs do this)
                 let res = stream.dict.get_deref(b"Resources", doc).ok().and_then(|o| o.as_dict().ok()).or(resources);
                 let Some(data) = decode::decode_all(stream, self.limits.max_stream) else { return };
-                let Ok(content) = Content::decode(&data) else { return };
+                let ops = lexer::parse(&data);
                 self.forms.push(id);
-                self.run(res, &content.operations, fgs);
+                self.run(res, &ops, fgs);
                 self.forms.pop();
             }
             Ok(b"Image") if self.images => {

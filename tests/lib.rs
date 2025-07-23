@@ -250,3 +250,12 @@ fn spot_colours() {
     // last one: type 4 tint transform at half tint
     assert_eq!(fills, ["#ff8000", "#00ffff", "#808080", "#ffbf80"], "{svg}");
 }
+
+#[test]
+fn inline_images() {
+    let svg = Doc::from_bytes(&pdfgen::inline_images()).unwrap().page_svg(0).unwrap();
+    assert_eq!(svg.matches("<image ").count(), 3, "{svg}");
+    // paths on both sides of the images survive
+    assert!(svg.contains(r##"fill="#ff0000""##));
+    assert!(svg.contains(r##"<path d="M90 50 L100 50 L100 40 L90 40 Z" fill="#000000"/>"##));
+}
