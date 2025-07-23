@@ -278,13 +278,15 @@ fn unfiltered_len(d: &Dictionary) -> Option<usize> {
     (w * n * bpc).div_ceil(8).checked_mul(h)
 }
 
-/// whitespace, EI, then whitespace or the end
+/// whitespace, EI, then whitespace or the end. Compressed data can contain " EI "
+/// by accident, so also check that what follows looks like content stream text.
 fn find_ei(b: &[u8], from: usize) -> Option<usize> {
     let mut i = from;
     while i + 2 <= b.len() {
         if &b[i..i + 2] == b"EI"
             && (i == from || is_white(b[i - 1]))
             && b.get(i + 2).is_none_or(|&c| is_white(c) || is_delim(c))
+            && looks_like_content(&b[i + 2..])
         {
             // data ends before the whitespace that precedes EI
             return Some(if i > from { i - 1 } else { i });
@@ -292,6 +294,10 @@ fn find_ei(b: &[u8], from: usize) -> Option<usize> {
         i += 1;
     }
     None
+}
+
+fn looks_like_content(rest: &[u8]) -> bool {
+    rest.iter().take(32).all(|&c| c.is_ascii_graphic() || is_white(c))
 }
 
 fn number(raw: &[u8]) -> Option<Object> {
@@ -391,6 +397,16 @@ mod tests {
         let o = ops(b"BI /W 1 /H 1 /CS /RGB /BPC 8 /F /AHx ID ff0000> EI f");
         assert_eq!(o[0].1[0].as_stream().unwrap().content, b"ff0000>");
         assert_eq!(o[1].0, "f");
+    }
+
+    #[test]
+    fn ei_inside_binary_data() {
+        // filtered data with a fake " EI " followed by binary, then the real one
+        let mut src = b"BI /W 1 /H 1 /CS /G /BPC 8 /F /Fl ID x EI \x01\x02\xfe\xff".to_vec();
+        src.extend_from_slice(b" EI 0 0 m S");
+        let o = ops(&src);
+        assert_eq!(o[0].1[0].as_stream().unwrap().content, b"x EI \x01\x02\xfe\xff");
+        assert_eq!(o[1].0, "m");
     }
 
     #[test]
