@@ -57,7 +57,7 @@ The wasm file is ~870 KB, most of it lopdf.
 ## What doesn't
 
 - glyph outlines: text is approximate
-- tiling patterns (drawn flat grey), mesh shadings, blend modes
+- tiling patterns (drawn flat gray), mesh shadings, blend modes
 - PostScript-era `.ai` files
 
 ## Tests

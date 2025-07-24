@@ -139,7 +139,7 @@ impl<'a> Interp<'a> {
                     let cs = if fill { &gs.fill_cs } else { &gs.stroke_cs };
                     let (rgb, paint) = if *cs == ColorSpace::Pattern {
                         let name = op.operands.last().and_then(|o| o.as_name().ok());
-                        // tiling patterns aren't supported, they end up flat grey
+                        // tiling patterns aren't supported, they end up flat gray
                         let paint = name.and_then(|n| self.pattern(resources, n, &pattern_base));
                         ([0.5; 3], paint)
                     } else {

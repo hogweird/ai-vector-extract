@@ -85,7 +85,7 @@ pub enum Error {
     #[error("pdf: {0}")]
     Pdf(#[from] lopdf::Error),
     #[error(
-        "PostScript-based .ai/.eps (Illustrator 8 era or saved as legacy), only PDF-compatible files are supported"
+        "PostScript-based .ai/.eps (Illustrator 8 and older, or saved as legacy EPS), only PDF-compatible files are supported"
     )]
     PostScript,
     #[error("this .ai was saved without PDF content, re-save it with \"Create PDF Compatible File\" turned on")]

@@ -41,7 +41,7 @@ pub enum ColorSpace {
         lookup: Vec<u8>,
     },
     /// Separation (n = 1) and DeviceN: tints go through `tint` into `alt`.
-    /// tint = None when the function couldn't be parsed: fall back to a grey ramp.
+    /// tint = None when the function couldn't be parsed: fall back to a gray ramp.
     Tint {
         n: usize,
         alt: Box<ColorSpace>,
