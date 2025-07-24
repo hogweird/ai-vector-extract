@@ -31,6 +31,7 @@ fn stroke_parameters() {
     assert!(svg.contains(r#"stroke-width="8" stroke-linecap="round" stroke-linejoin="round""#));
     assert!(svg.contains(r#"stroke-linecap="square" stroke-linejoin="bevel""#));
     assert!(svg.contains(r#"stroke-dasharray="6 3""#));
+    assert!(svg.contains(r#"stroke-dasharray="4 2" stroke-dashoffset="3""#));
     // default miter limit is 10 in pdf, svg needs to be told
     assert!(svg.contains(r#"stroke-miterlimit="10""#));
     // line width follows the ctm

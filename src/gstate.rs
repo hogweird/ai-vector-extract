@@ -96,6 +96,9 @@ impl GState {
         if !self.dash.is_empty() {
             let d: Vec<String> = self.dash.iter().map(|v| fnum(v * scale)).collect();
             attrs.push(("stroke-dasharray", d.join(" ")));
+            if self.dash_phase != 0.0 {
+                attrs.push(("stroke-dashoffset", fnum(self.dash_phase * scale)));
+            }
         }
     }
 
