@@ -51,11 +51,20 @@ pub struct Options {
     pub text: bool,
     /// embed images
     pub images: bool,
+    /// only this top-level layer (by name)
+    pub layer: Option<String>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { page_box: PageBox::default(), limits: Limits::default(), precision: 3, text: true, images: true }
+        Options {
+            page_box: PageBox::default(),
+            limits: Limits::default(),
+            precision: 3,
+            text: true,
+            images: true,
+            layer: None,
+        }
     }
 }
 
@@ -177,6 +186,6 @@ impl Doc {
         let resources = page::inherited(&self.pdf, page, b"Resources").and_then(|r| r.as_dict().ok());
         let mut out = svg::SvgWriter::new(self.hidden.clone());
         interp::render(&self.pdf, resources, &ops, base, (w, h), opts, &mut out)?;
-        Ok(out.finish(w, h))
+        Ok(out.finish(w, h, opts.layer.as_deref()))
     }
 }

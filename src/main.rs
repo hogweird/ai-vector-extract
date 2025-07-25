@@ -28,6 +28,12 @@ struct Args {
     /// page box used as the svg viewport
     #[arg(long = "box", value_enum, default_value = "crop")]
     page_box: BoxArg,
+    /// only this layer
+    #[arg(long, conflicts_with = "split_layers")]
+    layer: Option<String>,
+    /// one svg per artboard and layer
+    #[arg(long)]
+    split_layers: bool,
     /// leave text out
     #[arg(long)]
     no_text: bool,
@@ -76,6 +82,12 @@ fn print_info(doc: &aivx::Doc) {
     for l in layers {
         println!("       {}{}", l.name, if l.visible { "" } else { "  (hidden)" });
     }
+}
+
+/// layer name -> something that's safe in a file name
+fn safe_name(s: &str) -> String {
+    let n: String = s.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+    if n.is_empty() { "layer".into() } else { n }
 }
 
 /// "1,3-4,6-" -> 0-based indices
@@ -135,18 +147,33 @@ fn main() -> Result<()> {
         precision: args.precision,
         text: !args.no_text,
         images: !args.no_images,
+        layer: args.layer.clone(),
         ..Default::default()
     };
 
     std::fs::create_dir_all(&args.out)?;
     let stem = args.input.file_stem().map(|s| s.to_string_lossy()).unwrap_or("out".into());
     let width = n.to_string().len();
+    let layers: Vec<Option<String>> = if args.split_layers {
+        let mut names: Vec<String> = doc.layers().into_iter().map(|l| l.name).collect();
+        names.dedup();
+        names.into_iter().map(Some).collect()
+    } else {
+        vec![args.layer.clone()]
+    };
     for p in pages {
-        let svg = doc.render(p, &opts).with_context(|| format!("page {}", p + 1))?;
-        let name = if n == 1 { format!("{stem}.svg") } else { format!("{stem}-{:0width$}.svg", p + 1) };
-        let out = args.out.join(name);
-        std::fs::write(&out, svg).with_context(|| format!("writing {}", out.display()))?;
-        println!("{}", out.display());
+        let base = if n == 1 { stem.to_string() } else { format!("{stem}-{:0width$}", p + 1) };
+        for layer in &layers {
+            let opts = aivx::Options { layer: layer.clone(), ..opts.clone() };
+            let svg = doc.render(p, &opts).with_context(|| format!("page {}", p + 1))?;
+            let name = match layer {
+                Some(l) if args.split_layers => format!("{base}-{}.svg", safe_name(l)),
+                _ => format!("{base}.svg"),
+            };
+            let out = args.out.join(name);
+            std::fs::write(&out, svg).with_context(|| format!("writing {}", out.display()))?;
+            println!("{}", out.display());
+        }
     }
     Ok(())
 }

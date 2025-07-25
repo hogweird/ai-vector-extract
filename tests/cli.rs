@@ -139,3 +139,17 @@ fn precision_flag() {
     let svg = std::fs::read_to_string(&files[0]).unwrap();
     assert!(svg.contains("M150 220.7 L220.7 150"), "{svg}");
 }
+
+#[test]
+fn split_layers() {
+    let dir = support::tmp("split-out");
+    let files =
+        support::run("split.ai", support::pdfgen::layers_ai(), &["-o", dir.to_str().unwrap(), "--split-layers"]);
+    assert_eq!(files.len(), 3);
+    assert!(files[1].ends_with("split-Art___Stuff.svg"), "{files:?}");
+    let hidden = std::fs::read_to_string(&files[2]).unwrap();
+    // asked for explicitly, so not hidden any more; nothing from other layers
+    assert!(hidden.contains(r#"inkscape:label="Guiд">"#));
+    assert!(!hidden.contains("Background"));
+    assert!(!hidden.contains("#0000ff"));
+}

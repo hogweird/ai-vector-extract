@@ -305,7 +305,17 @@ impl SvgWriter {
         }
     }
 
-    pub fn finish(self, w: f64, h: f64) -> String {
+    /// `only`: keep just the top-level layer with this name (and drop anything outside
+    /// layers). It's shown even if it was hidden, presumably that's why it was asked for.
+    pub fn finish(mut self, w: f64, h: f64, only: Option<&str>) -> String {
+        if let Some(name) = only {
+            self.root.retain(|it| matches!(it, Item::Layer(i) if self.layers[*i].name == name));
+            for it in &self.root {
+                if let Item::Layer(i) = it {
+                    self.layers[*i].hidden = false;
+                }
+            }
+        }
         let mut body = String::new();
         self.write_items(&self.root, &mut body, &mut vec![]);
         let defs = if self.defs.is_empty() { String::new() } else { format!("<defs>\n{}</defs>\n", self.defs) };
