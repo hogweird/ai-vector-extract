@@ -687,3 +687,106 @@ pub fn inline_images() -> Vec<u8> {
     b.doc.objects.insert(cid, Stream::new(dictionary! {}, content).into());
     b.finish()
 }
+
+/// circle as four beziers, the usual 0.5523 kappa
+fn circle(cx: f64, cy: f64, r: f64) -> String {
+    let k = 0.5523 * r;
+    format!(
+        "{} {} m {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c h",
+        cx + r,
+        cy,
+        cx + r,
+        cy + k,
+        cx + k,
+        cy + r,
+        cx,
+        cy + r,
+        cx - k,
+        cy + r,
+        cx - r,
+        cy + k,
+        cx - r,
+        cy,
+        cx - r,
+        cy - k,
+        cx - k,
+        cy - r,
+        cx,
+        cy - r,
+        cx + k,
+        cy - r,
+        cx + r,
+        cy - k,
+        cx + r,
+        cy
+    )
+}
+
+/// The README picture: two artboards, a few layers (one hidden), gradients,
+/// transparency, a dashed stroke, clipping and some text.
+pub fn demo_ai() -> Vec<u8> {
+    let mut b = Builder::new().illustrator(28);
+    let names = ["Sky", "Sun", "Mountains", "Trail", "Title", "Guides"];
+    let ocgs: Vec<ObjectId> =
+        names.iter().map(|n| b.add(dictionary! { "Type" => "OCG", "Name" => Object::string_literal(*n) })).collect();
+    let mut props = Dictionary::new();
+    for (i, id) in ocgs.iter().enumerate() {
+        props.set(format!("MC{i}"), *id);
+    }
+    let f = |c0: [f64; 3], c1: [f64; 3]| {
+        let v = |c: [f64; 3]| c.iter().map(|&x| Object::Real(x as f32)).collect::<Vec<_>>();
+        dictionary! { "FunctionType" => 2, "Domain" => vec![0.into(), 1.into()], "C0" => v(c0), "C1" => v(c1), "N" => 1 }
+    };
+    let sky = dictionary! {
+        "ShadingType" => 2, "ColorSpace" => "DeviceRGB", "Extend" => vec![true.into(), true.into()],
+        "Coords" => vec![0.into(), 300.into(), 0.into(), 60.into()],
+        "Function" => f([0.16, 0.31, 0.55], [0.98, 0.72, 0.48]),
+    };
+    let glow = dictionary! {
+        "PatternType" => 2,
+        "Shading" => dictionary! {
+            "ShadingType" => 3, "ColorSpace" => "DeviceRGB", "Extend" => vec![true.into(), false.into()],
+            "Coords" => vec![290.into(), 190.into(), 0.into(), 290.into(), 190.into(), 42.into()],
+            "Function" => f([1.0, 0.93, 0.62], [1.0, 0.62, 0.25]),
+        },
+    };
+    let sun = circle(290.0, 190.0, 42.0);
+    let content = format!(
+        "/OC /MC0 BDC q 0 0 400 300 re W n /Sky sh Q EMC
+/OC /MC1 BDC /Pattern cs /Glow scn {sun} f EMC
+/OC /MC2 BDC
+  /Fade gs 0.29 0.33 0.52 rg 0 0 m 0 120 l 70 190 l 120 150 l 190 215 l 270 120 l 330 160 l 400 100 l 400 0 l h f
+  /Solid gs 0.13 0.16 0.29 rg 0 0 m 0 80 l 60 110 100 95 140 120 c 180 145 230 90 280 105 c 330 120 360 70 400 85 c 400 0 l h f
+EMC
+/OC /MC3 BDC 0.98 0.85 0.6 RG 2.5 w 1 J 1 j [0.1 7] 0 d 40 40 m 120 60 160 30 230 70 c 270 92 300 80 330 100 c S EMC
+/OC /MC4 BDC BT /F1 30 Tf 1 1 1 rg 24 254 Td (aivx) Tj /F2 11 Tf 0.95 0.95 0.95 rg 2 -16 Td (artboards, layers, paths) Tj ET EMC
+/OC /MC5 BDC 1 0 1 RG 0.5 w [] 0 d 133.3 0 m 133.3 300 l S 266.7 0 m 266.7 300 l S 0 100 m 400 100 l S 0 200 m 400 200 l S EMC"
+    );
+    let mut p1 = PageSpec::new([0, 0, 400, 300], &content).with("ArtBox", rect([0, 0, 400, 300]));
+    p1.resources.set("Properties", props.clone());
+    p1.resources.set("Shading", dictionary! { "Sky" => sky });
+    p1.resources.set("Pattern", dictionary! { "Glow" => glow });
+    p1.resources
+        .set("ExtGState", dictionary! { "Fade" => dictionary! { "ca" => 0.85 }, "Solid" => dictionary! { "ca" => 1 } });
+    p1.resources.set("Font", dictionary! { "F1" => simple_font("Helvetica-Bold"), "F2" => simple_font("Helvetica") });
+    b.page(p1);
+
+    // second artboard: a badge, stripes clipped to a hexagon
+    let hex = "100 180 m 169.3 140 l 169.3 60 l 100 20 l 30.7 60 l 30.7 140 l h";
+    let mut stripes = String::new();
+    for i in 0..12 {
+        let x = i * 20 - 40;
+        stripes.push_str(&format!("{} 0 m {} 0 l {} 200 l {} 200 l h ", x, x + 10, x + 60, x + 50));
+    }
+    let content2 = format!(
+        "/OC /MC2 BDC 0.13 0.16 0.29 rg {hex} f q {hex} W n 0.98 0.72 0.48 rg {stripes} f Q
+         0.98 0.85 0.6 RG 6 w 2 j {hex} S EMC"
+    );
+    let mut p2 = PageSpec::new([0, 0, 200, 200], &content2);
+    p2.resources.set("Properties", props);
+    b.page(p2);
+    let mut vis: Vec<(ObjectId, bool)> = ocgs.iter().map(|&id| (id, true)).collect();
+    vis[5].1 = false;
+    b.ocgs(&vis);
+    b.finish()
+}

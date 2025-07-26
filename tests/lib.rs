@@ -259,3 +259,12 @@ fn inline_images() {
     assert!(svg.contains(r##"fill="#ff0000""##));
     assert!(svg.contains(r##"<path d="M90 50 L100 50 L100 40 L90 40 Z" fill="#000000"/>"##));
 }
+
+#[test]
+fn demo_matches_the_readme_picture() {
+    // docs/example.svg is generated from this fixture; if output changes, regenerate it
+    let doc = Doc::from_bytes(&pdfgen::demo_ai()).unwrap();
+    let svg = doc.page_svg(0).unwrap();
+    let committed = include_str!("../docs/example.svg");
+    assert_eq!(svg, committed);
+}

@@ -3,6 +3,14 @@
 `aivx` pulls the vector artwork out of Adobe Illustrator files and PDFs and writes it
 as SVG: one file per artboard, Illustrator layers as `<g>` groups.
 
+![example output](docs/example.svg)
+
+That picture is `aivx` output: `docs/example.svg` is artboard 1 of a synthetic
+Illustrator file made by the test fixture generator (`cargo run --example mkfixtures`,
+then `aivx target/fixtures/demo.ai -o out/`). It has six layers, one of them hidden
+(the guides), a linear and a radial gradient, transparency, a dashed stroke and text.
+Artboard 2 is [docs/example-2.svg](docs/example-2.svg), stripes clipped to a hexagon.
+
 It only reads `.ai` files saved with **"Create PDF Compatible File"** (the default).
 Those are PDFs with Illustrator's native data hanging off each page; `aivx` ignores the
 native part and interprets the PDF content streams, which is what every other viewer does.

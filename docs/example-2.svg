@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="200" height="200" viewBox="0 0 200 200">
+<defs>
+<clipPath id="c1"><path d="M100 20 L169.3 60 L169.3 140 L100 180 L30.7 140 L30.7 60 Z"/></clipPath>
+</defs>
+<g id="Mountains" inkscape:groupmode="layer" inkscape:label="Mountains">
+<path d="M100 20 L169.3 60 L169.3 140 L100 180 L30.7 140 L30.7 60 Z" fill="#21294a"/>
+<path d="M-40 200 L-30 200 L20 0 L10 0 Z M-20 200 L-10 200 L40 0 L30 0 Z M0 200 L10 200 L60 0 L50 0 Z M20 200 L30 200 L80 0 L70 0 Z M40 200 L50 200 L100 0 L90 0 Z M60 200 L70 200 L120 0 L110 0 Z M80 200 L90 200 L140 0 L130 0 Z M100 200 L110 200 L160 0 L150 0 Z M120 200 L130 200 L180 0 L170 0 Z M140 200 L150 200 L200 0 L190 0 Z M160 200 L170 200 L220 0 L210 0 Z M180 200 L190 200 L240 0 L230 0 Z" fill="#fab87a" clip-path="url(#c1)"/>
+<path d="M100 20 L169.3 60 L169.3 140 L100 180 L30.7 140 L30.7 60 Z" fill="none" stroke="#fad999" stroke-width="6" stroke-linejoin="bevel"/>
+</g>
+</svg>
