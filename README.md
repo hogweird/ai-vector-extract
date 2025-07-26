@@ -55,7 +55,7 @@ The wasm file is ~870 KB, most of it lopdf.
 ## What works
 
 - paths (`m l c v y h re`), fill/stroke/clip with both fill rules
-- line width, caps, joins, miter limit, dashes, ExtGState opacity
+- line width, caps, joins, miter limit, dashes, ExtGState opacity and blend modes
 - DeviceGray/RGB/CMYK, ICCBased (by component count), Lab, Indexed
 - optional content groups -> layers, hidden layers get `display:none`
 - form XObjects, images (raw, Flate, JPEG passthrough, soft masks)
@@ -65,7 +65,7 @@ The wasm file is ~870 KB, most of it lopdf.
 ## What doesn't
 
 - glyph outlines: text is approximate
-- tiling patterns (drawn flat gray), mesh shadings, blend modes
+- tiling patterns (drawn flat gray), mesh shadings, soft masks on groups
 - PostScript-era `.ai` files
 
 ## Tests

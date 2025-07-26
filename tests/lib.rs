@@ -75,6 +75,9 @@ fn ext_gstate() {
     assert!(svg.contains(r#"stroke-width="4" stroke-opacity="0.25""#));
     assert!(svg.contains(r#"stroke-linecap="round""#));
     assert!(svg.contains(r#"stroke-dasharray="2 2""#));
+    assert!(svg.contains(r#"style="mix-blend-mode:multiply""#));
+    assert!(svg.contains(r#"style="mix-blend-mode:screen""#));
+    assert_eq!(svg.matches("mix-blend-mode").count(), 2);
 }
 
 #[test]

@@ -28,6 +28,8 @@ pub struct GState {
     pub stroke_paint: Option<String>,
     pub fill_alpha: f64,
     pub stroke_alpha: f64,
+    /// css mix-blend-mode, None for Normal
+    pub blend: Option<&'static str>,
     pub clip: Option<String>,
     // text state
     pub font: Option<Rc<Font>>,
@@ -59,6 +61,7 @@ impl GState {
             stroke_paint: None,
             fill_alpha: 1.0,
             stroke_alpha: 1.0,
+            blend: None,
             clip: None,
             font: None,
             font_size: 1.0,
@@ -137,6 +140,16 @@ impl GState {
         if let Some(v) = n(b"ca") {
             self.fill_alpha = v.clamp(0.0, 1.0);
         }
+        // /BM is a name or (deprecated) an array of names, first one we know wins
+        if let Ok(bm) = ext.get(b"BM") {
+            let names = match bm {
+                Object::Array(a) => a.iter().filter_map(|o| o.as_name().ok()).collect(),
+                o => o.as_name().ok().into_iter().collect::<Vec<_>>(),
+            };
+            if let Some(mode) = names.iter().find_map(|n| blend_mode(n)) {
+                self.blend = mode;
+            }
+        }
         // /D [[dash] phase]
         if let Some(d) = ext.get_deref(b"D", doc).ok().and_then(|o| o.as_array().ok())
             && let Some(Ok(arr)) = d.first().map(Object::as_array)
@@ -145,4 +158,27 @@ impl GState {
             self.dash_phase = d.get(1).map(num).unwrap_or(0.0);
         }
     }
+}
+
+/// PDF blend mode name -> css mix-blend-mode. Some(None) = normal, None = unknown.
+fn blend_mode(name: &[u8]) -> Option<Option<&'static str>> {
+    Some(Some(match name {
+        b"Normal" | b"Compatible" => return Some(None),
+        b"Multiply" => "multiply",
+        b"Screen" => "screen",
+        b"Overlay" => "overlay",
+        b"Darken" => "darken",
+        b"Lighten" => "lighten",
+        b"ColorDodge" => "color-dodge",
+        b"ColorBurn" => "color-burn",
+        b"HardLight" => "hard-light",
+        b"SoftLight" => "soft-light",
+        b"Difference" => "difference",
+        b"Exclusion" => "exclusion",
+        b"Hue" => "hue",
+        b"Saturation" => "saturation",
+        b"Color" => "color",
+        b"Luminosity" => "luminosity",
+        _ => return None,
+    }))
 }

@@ -349,6 +349,9 @@ impl<'a> Interp<'a> {
             attrs.push(("stroke", gs.stroke_paint()));
             attrs.push(("stroke-width", fnum(gs.line_width)));
         }
+        if let Some(b) = gs.blend {
+            attrs.push(("style", format!("mix-blend-mode:{b}")));
+        }
         if let Some(c) = &gs.clip {
             attrs.push(("clip-path", format!("url(#{})", c)));
         }
@@ -504,6 +507,9 @@ fn paint(out: &mut SvgWriter, gs: &GState, path: &Path, fill: bool, stroke: bool
     }
     if stroke {
         gs.stroke_attrs(&mut attrs, gs.ctm.mean_scale());
+    }
+    if let Some(b) = gs.blend {
+        attrs.push(("style", format!("mix-blend-mode:{b}")));
     }
     if let Some(c) = &gs.clip {
         attrs.push(("clip-path", format!("url(#{})", c)));
