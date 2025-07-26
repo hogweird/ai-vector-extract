@@ -251,25 +251,12 @@ impl SvgWriter {
     }
 
     pub fn path(&mut self, d: &str, attrs: &[(&str, String)]) {
-        let mut style = String::new();
+        let mut el = format!(r#"<path d="{}""#, d);
         for (k, v) in attrs {
-            write!(style, r#" {}="{}""#, k, v).unwrap();
+            write!(el, r#" {}="{}""#, k, v).unwrap();
         }
-        // Consecutive paths with exactly the same style become one element. Illustrator
-        // output is full of these (guides, hatching, text outlines), cuts output size a lot.
-        let items = match self.open.last() {
-            Some(&l) => &mut self.layers[l].items,
-            None => &mut self.root,
-        };
-        if let Some(Item::Raw(prev)) = items.last_mut()
-            && let Some(rest) = prev.strip_prefix(r#"<path d=""#)
-            && let Some((prev_d, prev_style)) = rest.split_once('"')
-            && prev_style == format!("{}/>\n", style)
-        {
-            *prev = format!(r#"<path d="{} {}"{}/>"#, prev_d, d, style) + "\n";
-            return;
-        }
-        self.push(Item::Raw(format!(r#"<path d="{}"{}/>"#, d, style) + "\n"));
+        el.push_str("/>\n");
+        self.push(Item::Raw(el));
     }
 
     /// A path drawn in user space with the ctm as its transform. The clip is put on
