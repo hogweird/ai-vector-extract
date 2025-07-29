@@ -153,3 +153,11 @@ fn split_layers() {
     assert!(!hidden.contains("Background"));
     assert!(!hidden.contains("#0000ff"));
 }
+
+#[test]
+fn info_json() {
+    let out = support::run("info-json.ai", support::pdfgen::artboards_ai(), &["--info", "--json"]).join("\n");
+    assert!(out.contains(r#""creatorVersion": 28"#), "{out}");
+    assert!(out.contains(r#""layers": []"#));
+    assert_eq!(out.matches(r#""rotate": 0"#).count(), 3);
+}

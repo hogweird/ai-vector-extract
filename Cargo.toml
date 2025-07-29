@@ -21,7 +21,7 @@ required-features = ["cli"]
 
 [features]
 default = ["cli"]
-cli = ["dep:clap", "dep:anyhow"]
+cli = ["dep:clap", "dep:anyhow", "dep:serde_json"]
 
 [dependencies]
 anyhow = { version = "1.0.98", optional = true }
@@ -29,6 +29,7 @@ clap = { version = "4.5.39", features = ["derive"], optional = true }
 flate2 = "1.1.1"
 # no rayon/chrono/time: not needed, and rayon doesn't belong in a wasm build
 lopdf = { version = "0.36", default-features = false }
+serde_json = { version = "1.0.140", optional = true }
 thiserror = "2.0.12"
 
 # web/build.sh uses this one; the default release profile stays tuned for speed

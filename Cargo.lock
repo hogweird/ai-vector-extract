@@ -27,6 +27,7 @@ dependencies = [
  "clap",
  "flate2",
  "lopdf",
+ "serde_json",
  "thiserror",
 ]
 

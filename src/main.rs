@@ -46,6 +46,30 @@ struct Args {
     /// print what's in the file (artboards, boxes, layers) and exit
     #[arg(long)]
     info: bool,
+    /// with --info: print JSON
+    #[arg(long, requires = "info")]
+    json: bool,
+}
+
+fn info_json(doc: &aivx::Doc) -> serde_json::Value {
+    use serde_json::json;
+    let r = |r: &aivx::Rect| json!([r.x0, r.y0, r.x1, r.y1]);
+    let pages: Vec<_> = doc
+        .pages()
+        .iter()
+        .map(|p| {
+            json!({
+                "media": r(&p.media), "crop": r(&p.crop), "bleed": r(&p.bleed),
+                "trim": r(&p.trim), "art": r(&p.art), "rotate": p.rotate,
+            })
+        })
+        .collect();
+    let layers: Vec<_> = doc.layers().iter().map(|l| json!({ "name": l.name, "visible": l.visible })).collect();
+    json!({
+        "illustrator": doc.illustrator().map(|ai| json!({ "creatorVersion": ai.creator_version })),
+        "pages": pages,
+        "layers": layers,
+    })
 }
 
 fn fmt_rect(r: &aivx::Rect) -> String {
@@ -115,7 +139,11 @@ fn main() -> Result<()> {
     let data = std::fs::read(&args.input).with_context(|| format!("reading {}", args.input.display()))?;
     let doc = aivx::Doc::from_bytes(&data).with_context(|| format!("{}", args.input.display()))?;
     if args.info {
-        print_info(&doc);
+        if args.json {
+            println!("{}", serde_json::to_string_pretty(&info_json(&doc))?);
+        } else {
+            print_info(&doc);
+        }
         return Ok(());
     }
     let n = doc.page_count();
