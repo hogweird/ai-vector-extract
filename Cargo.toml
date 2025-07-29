@@ -21,7 +21,9 @@ required-features = ["cli"]
 
 [features]
 default = ["cli"]
-cli = ["dep:clap", "dep:anyhow", "dep:serde_json"]
+cli = ["dep:clap", "dep:anyhow", "json"]
+# Doc::info_json
+json = ["dep:serde_json"]
 
 [dependencies]
 anyhow = { version = "1.0.98", optional = true }

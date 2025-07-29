@@ -155,6 +155,29 @@ impl Doc {
         layers::list(&self.pdf, &self.hidden)
     }
 
+    /// pages, boxes and layers as JSON (what `aivx --info --json` prints)
+    #[cfg(feature = "json")]
+    pub fn info_json(&self) -> serde_json::Value {
+        use serde_json::json;
+        let r = |r: &Rect| json!([r.x0, r.y0, r.x1, r.y1]);
+        let pages: Vec<_> = self
+            .pages()
+            .iter()
+            .map(|p| {
+                json!({
+                    "media": r(&p.media), "crop": r(&p.crop), "bleed": r(&p.bleed),
+                    "trim": r(&p.trim), "art": r(&p.art), "rotate": p.rotate,
+                })
+            })
+            .collect();
+        let layers: Vec<_> = self.layers().iter().map(|l| json!({ "name": l.name, "visible": l.visible })).collect();
+        json!({
+            "illustrator": self.illustrator().map(|ai| json!({ "creatorVersion": ai.creator_version })),
+            "pages": pages,
+            "layers": layers,
+        })
+    }
+
     /// Render page `index` (0-based) to an SVG string with default options.
     pub fn page_svg(&self, index: usize) -> Result<String> {
         self.render(index, &Options::default())

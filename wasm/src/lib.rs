@@ -1,7 +1,7 @@
 //! Browser build: same converter, bytes in, svg strings out.
 //! Options and info go across as JSON strings to keep the bindings dumb.
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
 fn options(json: &str) -> Result<aivx::Options, JsError> {
@@ -17,10 +17,6 @@ fn options(json: &str) -> Result<aivx::Options, JsError> {
         opts.precision = p as usize;
     }
     Ok(opts)
-}
-
-fn rect(r: &aivx::Rect) -> Value {
-    json!([r.x0, r.y0, r.x1, r.y1])
 }
 
 /// A parsed file. Parsing is the slow part, so keep it around between artboards.
@@ -46,9 +42,9 @@ impl Document {
         Ok(self.doc.render(page, &options(opts)?)?)
     }
 
-    /// Same as `aivx --info`, as JSON.
+    /// Same as `aivx --info --json`.
     pub fn info(&self) -> String {
-        info_json(&self.doc)
+        self.doc.info_json().to_string()
     }
 }
 
@@ -56,21 +52,6 @@ impl Document {
 #[wasm_bindgen]
 pub fn convert(data: &[u8], page: usize, opts: &str) -> Result<String, JsError> {
     Document::new(data)?.convert(page, opts)
-}
-
-fn info_json(doc: &aivx::Doc) -> String {
-    let pages: Vec<Value> = doc
-        .pages()
-        .iter()
-        .map(|p| json!({ "media": rect(&p.media), "crop": rect(&p.crop), "art": rect(&p.art), "rotate": p.rotate }))
-        .collect();
-    let layers: Vec<Value> = doc.layers().iter().map(|l| json!({ "name": l.name, "visible": l.visible })).collect();
-    let v = json!({
-        "illustrator": doc.illustrator().map(|ai| json!({ "creatorVersion": ai.creator_version })),
-        "pages": pages,
-        "layers": layers,
-    });
-    v.to_string()
 }
 
 #[wasm_bindgen]
