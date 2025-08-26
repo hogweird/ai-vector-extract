@@ -53,25 +53,3 @@ impl Document {
 pub fn convert(data: &[u8], page: usize, opts: &str) -> Result<String, JsError> {
     Document::new(data)?.convert(page, opts)
 }
-
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(js_namespace = crypto, js_name = getRandomValues)]
-    fn get_random_values(buf: &mut [u8]);
-}
-
-// lopdf depends on rand (it can write encrypted files, we never do) and getrandom 0.3
-// won't compile for wasm32-unknown-unknown unless a backend is picked. With
-// getrandom_backend="custom" (see .cargo/config.toml) it links against this symbol.
-// Their Error is a plain newtype over NonZeroI32, so the layout matches; and we
-// don't expect this to be called at all when only reading.
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-#[unsafe(no_mangle)]
-unsafe extern "Rust" fn __getrandom_v03_custom(dest: *mut u8, len: usize) -> Result<(), core::num::NonZeroI32> {
-    let buf = unsafe { core::slice::from_raw_parts_mut(dest, len) };
-    // getRandomValues takes at most 64k per call
-    for chunk in buf.chunks_mut(65536) {
-        get_random_values(chunk);
-    }
-    Ok(())
-}

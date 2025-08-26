@@ -24,6 +24,8 @@ default = ["cli"]
 cli = ["dep:clap", "dep:anyhow", "json"]
 # Doc::info_json
 json = ["dep:serde_json"]
+# getrandom backend for wasm32-unknown-unknown, see .cargo/config.toml
+wasm_js = ["lopdf/wasm_js"]
 
 [dependencies]
 anyhow = { version = "1.0.99", optional = true }
