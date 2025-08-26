@@ -77,7 +77,13 @@ impl GState {
     /// `scale`: user space -> output, 1.0 when the element carries the ctm as a transform
     pub fn stroke_attrs(&self, attrs: &mut Vec<(&'static str, String)>, scale: f64) {
         attrs.push(("stroke", self.stroke_paint()));
-        attrs.push(("stroke-width", fnum(self.line_width * scale)));
+        if self.line_width <= 0.0 {
+            // 0 means "thinnest line the device can do", not invisible
+            attrs.push(("stroke-width", "1".into()));
+            attrs.push(("vector-effect", "non-scaling-stroke".into()));
+        } else {
+            attrs.push(("stroke-width", fnum(self.line_width * scale)));
+        }
         if self.stroke_alpha < 1.0 {
             attrs.push(("stroke-opacity", fnum(self.stroke_alpha)));
         }

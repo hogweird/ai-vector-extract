@@ -32,6 +32,8 @@ fn stroke_parameters() {
     assert!(svg.contains(r#"stroke-linecap="square" stroke-linejoin="bevel""#));
     assert!(svg.contains(r#"stroke-dasharray="6 3""#));
     assert!(svg.contains(r#"stroke-dasharray="4 2" stroke-dashoffset="3""#));
+    // zero width is a hairline
+    assert!(svg.contains(r##"<path d="M20 30 L180 30" fill="none" stroke="#000000" stroke-width="1" vector-effect="non-scaling-stroke""##), "{svg}");
     // default miter limit is 10 in pdf, svg needs to be told
     assert!(svg.contains(r#"stroke-miterlimit="10""#));
     // line width follows the ctm
