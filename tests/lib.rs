@@ -208,6 +208,11 @@ fn limits() {
     let doc = Doc::from_bytes(&pdfgen::painting()).unwrap();
     let tight = Options { limits: Limits { max_ops: 10, ..Default::default() }, ..Default::default() };
     assert!(matches!(doc.render(0, &tight), Err(aivx::Error::Limit(_))));
+    // shapes() has exactly 19 operators: 19 is fine, 18 isn't
+    let doc19 = Doc::from_bytes(&pdfgen::shapes()).unwrap();
+    let exact = |n| Options { limits: Limits { max_ops: n, ..Default::default() }, ..Default::default() };
+    assert!(doc19.render(0, &exact(19)).is_ok());
+    assert!(doc19.render(0, &exact(18)).is_err());
 
     // a big image is dropped, the rest of the page still renders
     let doc = Doc::from_bytes(&pdfgen::images()).unwrap();

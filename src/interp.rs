@@ -36,11 +36,12 @@ pub fn render(
         size,
         limits,
         ops_left: limits.max_ops,
+        over_budget: false,
         text: opts.text,
         images: opts.images,
     };
     it.run(resources, ops, GState::new(base));
-    if it.ops_left == 0 {
+    if it.over_budget {
         return Err(Error::Limit("too many content stream operators"));
     }
     Ok(())
@@ -56,6 +57,8 @@ struct Interp<'a> {
     limits: Limits,
     /// counts down per operator, across forms too
     ops_left: usize,
+    /// an operator was actually skipped (ops_left == 0 alone is fine: exactly at the limit)
+    over_budget: bool,
     text: bool,
     images: bool,
 }
@@ -77,6 +80,7 @@ impl<'a> Interp<'a> {
 
         for op in ops {
             if self.ops_left == 0 {
+                self.over_budget = true;
                 return;
             }
             self.ops_left -= 1;
