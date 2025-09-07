@@ -144,6 +144,7 @@ impl<'a> Interp<'a> {
                     let (rgb, paint) = if *cs == ColorSpace::Pattern {
                         let name = op.operands.last().and_then(|o| o.as_name().ok());
                         // tiling patterns aren't supported, they end up flat gray
+                        // TODO: render the tile into an svg <pattern>, Illustrator uses them for swatches
                         let paint = name.and_then(|n| self.pattern(resources, n, &pattern_base));
                         ([0.5; 3], paint)
                     } else {

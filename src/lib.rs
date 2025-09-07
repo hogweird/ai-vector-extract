@@ -188,7 +188,8 @@ impl Doc {
     }
 
     fn render_inner(&self, index: usize, opts: &Options) -> Result<String> {
-        let id = *self.pages.get(index).ok_or(Error::NoPage(index))?;
+        // the error is for humans, who count from 1
+        let id = *self.pages.get(index).ok_or(Error::NoPage(index + 1))?;
         let page = self.pdf.get_dictionary(id)?;
         let boxes = page::PageBoxes::read(&self.pdf, page);
         let vb = boxes.get(opts.page_box);

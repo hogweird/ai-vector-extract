@@ -32,6 +32,13 @@ fn stroke_parameters() {
     assert!(svg.contains(r#"stroke-linecap="square" stroke-linejoin="bevel""#));
     assert!(svg.contains(r#"stroke-dasharray="6 3""#));
     assert!(svg.contains(r#"stroke-dasharray="4 2" stroke-dashoffset="3""#));
+    // broken dash arrays draw solid
+    assert!(svg.contains(
+        r##"<path d="M20 20 L180 20" fill="none" stroke="#000000" stroke-width="1" stroke-miterlimit="10"/>"##
+    ));
+    assert!(svg.contains(
+        r##"<path d="M20 10 L180 10" fill="none" stroke="#000000" stroke-width="1" stroke-miterlimit="10"/>"##
+    ));
     // zero width is a hairline
     assert!(svg.contains(r##"<path d="M20 30 L180 30" fill="none" stroke="#000000" stroke-width="1" vector-effect="non-scaling-stroke""##), "{svg}");
     // default miter limit is 10 in pdf, svg needs to be told

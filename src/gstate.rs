@@ -102,7 +102,10 @@ impl GState {
                 }
             }
         }
-        if !self.dash.is_empty() {
+        // all zeros or negative entries are invalid in both formats; pdf viewers
+        // draw those solid, svg would drop the whole attribute anyway
+        let dash_ok = self.dash.iter().all(|v| *v >= 0.0) && self.dash.iter().sum::<f64>() > 0.0;
+        if dash_ok {
             let d: Vec<String> = self.dash.iter().map(|v| fnum(v * scale)).collect();
             attrs.push(("stroke-dasharray", d.join(" ")));
             if self.dash_phase != 0.0 {

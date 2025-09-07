@@ -276,3 +276,9 @@ fn demo_matches_the_readme_picture() {
     let committed = include_str!("../docs/example.svg");
     assert_eq!(svg, committed);
 }
+
+#[test]
+fn missing_page_error_is_one_based() {
+    let doc = Doc::from_bytes(&pdfgen::shapes()).unwrap();
+    assert_eq!(doc.page_svg(3).unwrap_err().to_string(), "page 4 does not exist");
+}
