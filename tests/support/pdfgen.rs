@@ -799,3 +799,15 @@ EMC
     b.ocgs(&vis);
     b.finish()
 }
+
+/// two layers whose names only differ in punctuation
+pub fn similar_layer_names() -> Vec<u8> {
+    let mut b = Builder::new();
+    let a = b.add(dictionary! { "Type" => "OCG", "Name" => Object::string_literal("Art & Stuff") });
+    let c = b.add(dictionary! { "Type" => "OCG", "Name" => Object::string_literal("Art + Stuff") });
+    let mut p = PageSpec::new([0, 0, 50, 50], "/OC /A BDC 0 0 10 10 re f EMC /OC /B BDC 1 0 0 rg 20 20 10 10 re f EMC");
+    p.resources.set("Properties", dictionary! { "A" => a, "B" => c });
+    b.page(p);
+    b.ocgs(&[(a, true), (c, true)]);
+    b.finish()
+}

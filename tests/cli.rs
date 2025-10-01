@@ -170,3 +170,17 @@ fn info_json() {
     assert!(out.contains(r#""layers": []"#));
     assert_eq!(out.matches(r#""rotate": 0"#).count(), 3);
 }
+
+#[test]
+fn split_layers_with_clashing_names() {
+    let dir = support::tmp("split-clash");
+    let files = support::run(
+        "clash.pdf",
+        support::pdfgen::similar_layer_names(),
+        &["-o", dir.to_str().unwrap(), "--split-layers"],
+    );
+    assert_eq!(files.len(), 2);
+    assert!(files[0].ends_with("clash-Art___Stuff.svg"), "{files:?}");
+    assert!(files[1].ends_with("clash-Art___Stuff_2.svg"), "{files:?}");
+    assert!(std::fs::read_to_string(&files[1]).unwrap().contains("#ff0000"));
+}

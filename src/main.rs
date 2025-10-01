@@ -109,7 +109,9 @@ fn parse_pages(spec: &str, count: usize) -> Result<Vec<usize>> {
         }
         out.extend((a..=b.min(count)).map(|p| p - 1));
     }
-    out.dedup();
+    // "1,2,1" shouldn't write page 1 twice; keep the order otherwise
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|p| seen.insert(*p));
     Ok(out)
 }
 
@@ -162,19 +164,34 @@ fn main() -> Result<()> {
     let stem = args.input.file_stem().map(|s| s.to_string_lossy()).unwrap_or("out".into());
     let width = n.to_string().len();
     let layers: Vec<Option<String>> = if args.split_layers {
-        let mut names: Vec<String> = doc.layers().into_iter().map(|l| l.name).collect();
-        names.dedup();
+        let mut names: Vec<String> = vec![];
+        for l in doc.layers() {
+            if !names.contains(&l.name) {
+                names.push(l.name);
+            }
+        }
         names.into_iter().map(Some).collect()
     } else {
         vec![args.layer.clone()]
     };
+    // "Art & Stuff" and "Art + Stuff" both end up as Art___Stuff
+    let mut file_names: Vec<String> = vec![];
+    for name in layers.iter().flatten().map(|l| safe_name(l)) {
+        let mut candidate = name.clone();
+        let mut k = 1;
+        while file_names.contains(&candidate) {
+            k += 1;
+            candidate = format!("{name}_{k}");
+        }
+        file_names.push(candidate);
+    }
     for p in pages {
         let base = if n == 1 { stem.to_string() } else { format!("{stem}-{:0width$}", p + 1) };
-        for layer in &layers {
+        for (li, layer) in layers.iter().enumerate() {
             let opts = aivx::Options { layer: layer.clone(), ..opts.clone() };
             let svg = doc.render(p, &opts).with_context(|| format!("page {}", p + 1))?;
             let name = match layer {
-                Some(l) if args.split_layers => format!("{base}-{}.svg", safe_name(l)),
+                Some(_) if args.split_layers => format!("{base}-{}.svg", file_names[li]),
                 _ => format!("{base}.svg"),
             };
             let out = args.out.join(name);
@@ -196,6 +213,7 @@ mod tests {
         assert_eq!(parse_pages("4-", 5).unwrap(), [3, 4]);
         assert_eq!(parse_pages("-2", 5).unwrap(), [0, 1]);
         assert_eq!(parse_pages("3-9", 4).unwrap(), [2, 3]);
+        assert_eq!(parse_pages("2,1,2", 4).unwrap(), [1, 0]);
         assert!(parse_pages("0", 5).is_err());
         assert!(parse_pages("3-1", 5).is_err());
         assert!(parse_pages("x", 5).is_err());
