@@ -21,7 +21,7 @@ dependencies = [
 
 [[package]]
 name = "ai-vector-extract"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "aivx-wasm"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ai-vector-extract",
  "serde_json",

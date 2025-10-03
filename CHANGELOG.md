@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1 - 2025-10-03
+
+- lopdf 0.38; the wasm build uses lopdf's `wasm_js` feature instead of a hand-written getrandom backend
+- line width 0 is a hairline instead of invisible
+- broken dash arrays (all zeros, negative entries) draw solid
+- `--split-layers` no longer overwrites files when two layer names map to the same file name
+- operator limit was off by one; page numbers in errors start at 1
+- CI: fmt, clippy, tests, wasm build
+
 ## 0.2.0 - 2025-07-26
 
 - wasm build (`wasm/`) and a small drag-and-drop page (`web/`)
