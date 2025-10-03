@@ -28,13 +28,13 @@ json = ["dep:serde_json"]
 wasm_js = ["lopdf/wasm_js"]
 
 [dependencies]
-anyhow = { version = "1.0.99", optional = true }
-clap = { version = "4.5.45", features = ["derive"], optional = true }
+anyhow = { version = "1.0.100", optional = true }
+clap = { version = "4.5.48", features = ["derive"], optional = true }
 flate2 = "1.1.2"
 # no rayon/chrono/time: not needed, and rayon doesn't belong in a wasm build
-lopdf = { version = "0.37", default-features = false }
-serde_json = { version = "1.0.140", optional = true }
-thiserror = "2.0.15"
+lopdf = { version = "0.38", default-features = false }
+serde_json = { version = "1.0.145", optional = true }
+thiserror = "2.0.17"
 
 # web/build.sh uses this one; the default release profile stays tuned for speed
 [profile.wasm-release]
